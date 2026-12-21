@@ -79,3 +79,49 @@ test('límite de intentos por usuario', { skip }, async () => {
   const ok = await call('/api/auth/login', { method: 'POST', body: { username: 'comer1', password: 'clave-de-prueba-1' } });
   assert.equal(ok.res.status, 429);
 });
+
+test('configuración: permisos, encendido bloqueado con faltantes y registro de cambios', { skip }, async () => {
+  const adm = await call('/api/auth/login', { method: 'POST', body: { username: 'admin1', password: 'clave-de-prueba-1' } });
+  const com = await call('/api/auth/login', { method: 'POST', body: { username: 'comer1', password: 'clave-de-prueba-1' } });
+  // comer1 quedó bloqueado por la prueba anterior de límite de intentos: se limpia el límite por la vía normal (reinicio del módulo no es posible)
+  const { byUser } = await import('./routes/auth.js');
+  byUser.reset('comer1');
+  const com2 = await call('/api/auth/login', { method: 'POST', body: { username: 'comer1', password: 'clave-de-prueba-1' } });
+
+  assert.equal((await call('/api/status')).res.status, 401);
+  assert.equal((await call('/api/status', { cookie: com2.cookie })).res.status, 200);
+  assert.equal((await call('/api/config', { cookie: com2.cookie })).res.status, 403);
+  assert.equal((await call('/api/enabled', { method: 'PUT', cookie: com2.cookie, body: { enabled: true } })).res.status, 403);
+
+  // apagado por defecto y encender falla con la lista de faltantes
+  const st = await call('/api/status', { cookie: adm.cookie });
+  assert.deepEqual([st.json.enabled, st.json.ready, st.json.sending], [false, false, false]);
+  const on = await call('/api/enabled', { method: 'PUT', cookie: adm.cookie, body: { enabled: true } });
+  assert.equal(on.res.status, 409);
+  assert.ok(on.json.missing.some((m) => m.path === 'paymentTerms'));
+
+  // valores inválidos se rechazan y no se guardan
+  const cfg = (await call('/api/config', { cookie: adm.cookie })).json;
+  assert.equal(cfg.moq, 300);
+  const badPut = await call('/api/config', { method: 'PUT', cookie: adm.cookie, body: { ...cfg, fobRange: { min: 50, max: 10, currency: 'USD' } } });
+  assert.equal(badPut.res.status, 400);
+
+  // completar → ya se puede encender; el cambio queda con antes y después
+  const full = { ...cfg, paymentTerms: 'Pago de ejemplo', capacityPerWeek: 1000, leadTimes: { sampleDays: 7, productionDays: 30 }, sender: { physicalAddress: 'Dirección de ejemplo', companyName: 'Empresa de ejemplo' } };
+  const put = await call('/api/config', { method: 'PUT', cookie: adm.cookie, body: full });
+  assert.equal(put.res.status, 200);
+  assert.equal(put.json.status.ready, true);
+  const turnOn = await call('/api/enabled', { method: 'PUT', cookie: adm.cookie, body: { enabled: true } });
+  assert.equal(turnOn.json.sending, true);
+
+  // si después se vacía un obligatorio, el interruptor sigue encendido pero NO se envía
+  await call('/api/config', { method: 'PUT', cookie: adm.cookie, body: { ...full, paymentTerms: null } });
+  const after = await call('/api/status', { cookie: adm.cookie });
+  assert.deepEqual([after.json.enabled, after.json.sending], [true, false]);
+
+  assert.equal((await call('/api/enabled', { method: 'PUT', cookie: adm.cookie, body: { enabled: false } })).json.enabled, false);
+  const { rows } = await pool.query("SELECT detail FROM audit_log WHERE action = 'config_modificada' ORDER BY id LIMIT 1");
+  assert.equal(rows[0].detail.antes.paymentTerms, null);
+  assert.equal(rows[0].detail.despues.paymentTerms, 'Pago de ejemplo');
+  assert.equal((await pool.query("SELECT 1 FROM audit_log WHERE action = 'envio_encendido_apagado'")).rowCount, 2);
+});

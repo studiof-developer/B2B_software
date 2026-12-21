@@ -16,3 +16,7 @@ export const fetchMe = () => request('/auth/me');
 export const fetchUsers = () => request('/users');
 export const createUser = (u) => request('/users', { method: 'POST', body: u });
 export const updateUser = (id, patch) => request(`/users/${id}`, { method: 'PATCH', body: patch });
+export const fetchStatus = () => request('/status');
+export const fetchConfig = () => request('/config');
+export const saveConfig = (config) => request('/config', { method: 'PUT', body: config });
+export const setEnabled = (enabled) => request('/enabled', { method: 'PUT', body: { enabled } });

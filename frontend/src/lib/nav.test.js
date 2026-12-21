@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { visibleTabs, canOpen } from './nav.js';
 
 test('cada rol ve solo sus pantallas', () => {
-  assert.deepEqual(visibleTabs('admin').map((t) => t.key), ['inicio', 'usuarios']);
+  assert.deepEqual(visibleTabs('admin').map((t) => t.key), ['inicio', 'configuracion', 'usuarios']);
   assert.deepEqual(visibleTabs('comercial').map((t) => t.key), ['inicio']);
   assert.deepEqual(visibleTabs('lectura').map((t) => t.key), ['inicio']);
   assert.deepEqual(visibleTabs('otro'), []);
