@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+/* Misma línea visual del CRM de referencia (tonos zinc, tarjetas redondeadas); acento propio. */
+@theme {
+  --color-paper: #ffffff;
+  --color-page: #f5f5f7;
+  --color-ink: #18181b;
+  --color-greige: #71717a;
+  --color-greige-ink: #52525b;
+  --color-line: #e4e4e7;
+  --color-accent: #0f766e;
+  --color-accent-hover: #115e59;
+  --color-danger: #b91c1c;
+  --color-ok: #15803d;
+}
+
+body { background: var(--color-page); color: var(--color-ink); font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
