@@ -1,6 +1,6 @@
 # Ventas B2B de exportación
 
-App independiente: encuentra importadores, guarda sus compradores y les envía secuencias de correo. Especificación completa en `SPEC.md` (pendiente de copiar a la raíz). Estado: **Fase 1** (base, acceso y usuarios).
+App independiente: encuentra importadores, guarda sus compradores y les envía secuencias de correo. Especificación completa en `SPEC.md` (pendiente de copiar a la raíz). Estado: **Fase 3** (base, acceso, configuración e importadores desde aduana en CSV).
 
 ## Levantar en local
 

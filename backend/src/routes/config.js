@@ -3,6 +3,7 @@ import { requireRole } from '../auth.js';
 import { audit } from '../audit.js';
 import { validateConfig } from '../config.js';
 import { getConfig, getStatus, saveSetting } from '../settings.js';
+import { rescoreAll } from '../companiesStore.js';
 import { bad } from '../userRules.js';
 
 // Se monta con requireAuth. El estado lo ve cualquier usuario; la configuración y el interruptor son solo de admin.
@@ -18,6 +19,7 @@ router.put('/config', admin, handle(async (req, res) => {
   const next = validateConfig(req.body);
   const before = await getConfig();
   await saveSetting('b2b_config', next, req.user.id);
+  await rescoreAll(next); // partidas, pedido mínimo, rango FOB y filtro cambian el puntaje de las empresas
   await audit(req.user, 'config_modificada', { antes: before, despues: next });
   res.json({ config: next, status: await getStatus() });
 }));

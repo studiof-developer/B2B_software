@@ -35,7 +35,8 @@ test('migraciones: correr dos veces no falla ni duplica', { skip }, async () => 
   const { runMigrations } = await import('./migrate.js');
   await runMigrations();
   const { rows } = await pool.query('SELECT count(*)::int AS n FROM schema_migrations');
-  assert.equal(rows[0].n, 1);
+  const { readdirSync } = await import('fs');
+  assert.equal(rows[0].n, readdirSync(new URL('../migrations', import.meta.url)).filter((f) => f.endsWith('.sql')).length);
 });
 
 test('login, sesión, cabeceras y roles', { skip }, async () => {
@@ -124,4 +125,99 @@ test('configuración: permisos, encendido bloqueado con faltantes y registro de 
   assert.equal(rows[0].detail.antes.paymentTerms, null);
   assert.equal(rows[0].detail.despues.paymentTerms, 'Pago de ejemplo');
   assert.equal((await pool.query("SELECT 1 FROM audit_log WHERE action = 'envio_encendido_apagado'")).rowCount, 2);
+});
+
+// --- Fase 3: importadores (CSV inventado) ---
+const send = async (path, cookie, fields, { file, name = 'aduana.csv', method = 'POST' } = {}) => {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  if (file !== undefined) fd.append('file', new Blob([file]), name);
+  const res = await fetch(base + path, { method, headers: { Cookie: cookie }, body: fd });
+  return { res, json: await res.json().catch(() => null) };
+};
+const CSV1 = [
+  'Consignee;Country;HS Code;Shipper;Quantity;Value USD;Date',
+  'Acme Moda Inc.;United States;6203.42.40;Fabrica Uno;1.000;20.000,00;10/01/2025',
+  'ACME MODA, INC;US;6203.42;Fabrica Dos;800;17000;2025-02-15',
+  'Beta Jeans S.A. de C.V.;México;6204.62;Fabrica Uno;500;;2025-03-01',
+  'Mini Tienda LLC;US;6203.42;Fabrica Uno;50;1000;2025-03-02',
+  'Camisetas Ejemplo;US;6109.10;Fabrica Tres;9000;20000;2025-03-03',
+  ';US;6203.42;X;10;100;2025-03-04',
+].join('\n');
+const MAP = { company: 'Consignee', country: 'Country', hsCode: 'HS Code', supplier: 'Shipper', units: 'Quantity', valueUsd: 'Value USD', date: 'Date', origin: null, domain: null };
+
+test('importadores: vista previa, importación, duplicados, filtros, descarte y deshacer', { skip }, async () => {
+  const adm = (await call('/api/auth/login', { method: 'POST', body: { username: 'admin1', password: 'clave-de-prueba-1' } })).cookie;
+  await call('/api/users', { method: 'POST', cookie: adm, body: { username: 'lectura2', fullName: 'Lectura', password: 'otra-clave-larga', role: 'lectura' } });
+  const lect = (await call('/api/auth/login', { method: 'POST', body: { username: 'lectura2', password: 'otra-clave-larga' } })).cookie;
+
+  assert.equal((await send('/api/imports/preview', lect, { source: 'veritrade' }, { file: CSV1 })).res.status, 403);
+  assert.equal((await call('/api/companies', { cookie: lect })).res.status, 403);
+  assert.equal((await send('/api/imports/preview', adm, { source: 'veritrade' }, { file: CSV1, name: 'a.xlsx' })).res.status, 400);
+
+  const prev = await send('/api/imports/preview', adm, { source: 'veritrade' }, { file: CSV1 });
+  assert.equal(prev.res.status, 200);
+  assert.equal(prev.json.total, 6);
+  assert.equal(prev.json.mapping.company, 'Consignee');
+  assert.equal((await call('/api/companies', { cookie: adm })).json.total, 0); // la vista previa no guarda nada
+
+  assert.equal((await send('/api/imports', adm, { source: 'veritrade', mapping: JSON.stringify({ ...MAP, company: 'Nada' }) }, { file: CSV1 })).res.status, 400);
+  const imp = await send('/api/imports', adm, { source: 'veritrade', mapping: JSON.stringify(MAP) }, { file: CSV1 });
+  assert.equal(imp.res.status, 201);
+  assert.equal(imp.json.rowsTotal, 6);
+  assert.equal(imp.json.rowsOk, 5);
+  assert.ok(imp.json.warnings.some((w) => w.reason === 'Omitida: sin nombre de empresa'));
+  assert.ok(imp.json.warnings.some((w) => w.reason === 'Partida fuera de la lista'));
+  assert.equal(imp.json.companies, 4); // Acme y ACME, INC son la misma empresa
+
+  assert.equal((await send('/api/imports', adm, { source: 'veritrade', mapping: JSON.stringify(MAP) }, { file: CSV1 })).res.status, 409); // mismo archivo
+
+  const all = (await call('/api/companies?sort=name', { cookie: adm })).json;
+  assert.equal(all.total, 4);
+  const acme = all.items.find((c) => c.name.startsWith('Acme'));
+  assert.equal(acme.totalUnits, 1800);
+  assert.equal(acme.shipments, 2);
+  assert.equal(acme.passesFilter, true);
+  assert.ok(acme.score > 50 && acme.reasons.length === 4);
+  assert.match(acme.reasons[0].text, /1800 unidades/);
+  const camisetas = all.items.find((c) => c.name === 'Camisetas Ejemplo');
+  assert.equal(camisetas.totalUnits, 0); // su única partida está fuera de la lista: no cuenta, pero tampoco desaparece
+  assert.equal(camisetas.passesFilter, false);
+
+  const passing = (await call('/api/companies?passes=1&country=US', { cookie: adm })).json;
+  assert.deepEqual(passing.items.map((c) => c.name), ['Acme Moda Inc.']);
+  assert.equal((await call('/api/companies?minScore=abc', { cookie: adm })).res.status, 400);
+  assert.equal((await call('/api/companies?pageSize=2&page=2&sort=name', { cookie: adm })).json.items.length, 2);
+
+  // mapeo guardado por fuente
+  const again = await send('/api/imports/preview', adm, { source: 'veritrade' }, { file: CSV1 });
+  assert.equal(again.json.fromSaved, true);
+
+  // otro archivo con la misma empresa: no duplica la empresa y suma volumen
+  const CSV2 = 'Consignee;Country;HS Code;Shipper;Quantity;Value USD;Date\nAcme Moda Incorporated;US;62034210;Fabrica Uno;200;4400;2025-04-01';
+  assert.equal((await send('/api/imports', adm, { source: 'veritrade', mapping: JSON.stringify(MAP) }, { file: CSV2, name: 'b.csv' })).res.status, 201);
+  const after = (await call('/api/companies?q=acme', { cookie: adm })).json;
+  assert.equal(after.total, 1);
+  assert.equal(after.items[0].totalUnits, 2000);
+
+  // descartar exige motivo; reabrir lo limpia
+  assert.equal((await call(`/api/companies/${acme.id}`, { method: 'PATCH', cookie: adm, body: { stage: 'descartado' } })).res.status, 400);
+  const disc = await call(`/api/companies/${acme.id}`, { method: 'PATCH', cookie: adm, body: { stage: 'descartado', discardReason: 'Ya trabaja con proveedor exclusivo' } });
+  assert.equal(disc.json.discardReason, 'Ya trabaja con proveedor exclusivo');
+  assert.equal((await call('/api/companies?q=acme', { cookie: adm })).json.total, 0); // los descartados no salen por defecto
+  assert.equal((await call('/api/companies?q=acme&includeDiscarded=1', { cookie: adm })).json.total, 1);
+  assert.equal((await call(`/api/companies/${acme.id}`, { method: 'PATCH', cookie: adm, body: { stage: 'calificado' } })).json.discardReason, null);
+
+  // cambiar la configuración recalcula: pedido mínimo enorme → Acme ya no pasa el filtro
+  const cfg = (await call('/api/config', { cookie: adm })).json;
+  await call('/api/config', { method: 'PUT', cookie: adm, body: { ...cfg, customsFilter: { ...cfg.customsFilter, minUnits: 5000 } } });
+  assert.equal((await call('/api/companies?q=acme', { cookie: adm })).json.items[0].passesFilter, false);
+  await call('/api/config', { method: 'PUT', cookie: adm, body: cfg });
+
+  // deshacer el lote 2 devuelve el volumen; solo admin
+  const batches = (await call('/api/imports', { cookie: adm })).json;
+  assert.equal(batches.length, 2);
+  assert.equal((await call(`/api/imports/${batches[0].id}`, { method: 'DELETE', cookie: adm })).res.status, 200);
+  assert.equal((await call('/api/companies?q=acme', { cookie: adm })).json.items[0].totalUnits, 1800);
+  assert.ok((await pool.query("SELECT 1 FROM audit_log WHERE action = 'importacion_aduana'")).rowCount >= 2);
 });

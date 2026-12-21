@@ -4,6 +4,8 @@ import cookieParser from 'cookie-parser';
 import authRouter from './routes/auth.js';
 import usersRouter from './routes/users.js';
 import configRouter from './routes/config.js';
+import importsRouter from './routes/imports.js';
+import companiesRouter from './routes/companies.js';
 import { requireAuth, requireRole } from './auth.js';
 import { securityHeaders } from './security.js';
 
@@ -20,6 +22,8 @@ export function createApp() {
   app.get('/api/health', (req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRouter);
   app.use('/api/users', requireAuth, requireRole('admin'), usersRouter);
+  app.use('/api/imports', requireAuth, importsRouter);
+  app.use('/api/companies', requireAuth, requireRole('admin', 'comercial'), companiesRouter);
   app.use('/api', requireAuth, configRouter); // /status, /config, /enabled
 
   app.use((req, res) => res.status(404).json({ error: 'No encontrado' }));

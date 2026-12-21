@@ -20,3 +20,20 @@ export const fetchStatus = () => request('/status');
 export const fetchConfig = () => request('/config');
 export const saveConfig = (config) => request('/config', { method: 'PUT', body: config });
 export const setEnabled = (enabled) => request('/enabled', { method: 'PUT', body: { enabled } });
+
+// Subida de archivo (multipart): el navegador pone el Content-Type con su frontera.
+async function upload(path, fields, file) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  fd.append('file', file);
+  const res = await fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', body: fd });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw Object.assign(new Error(data?.error || 'Error de conexión'), { status: res.status });
+  return data;
+}
+export const previewImport = (file, source) => upload('/imports/preview', { source }, file);
+export const runImport = (file, source, mapping, defaultCountry) => upload('/imports', { source, mapping: JSON.stringify(mapping), defaultCountry }, file);
+export const fetchImports = () => request('/imports');
+export const undoImport = (id) => request(`/imports/${id}`, { method: 'DELETE' });
+export const fetchCompanies = (params) => request(`/companies?${new URLSearchParams(params)}`);
+export const setCompanyStage = (id, stage, discardReason) => request(`/companies/${id}`, { method: 'PATCH', body: { stage, discardReason } });

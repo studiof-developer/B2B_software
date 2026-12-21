@@ -2,6 +2,7 @@
 // Esto solo decide qué se muestra: el permiso real lo exige siempre el backend (requireRole).
 export const TABS = [
   { key: 'inicio', label: 'Inicio', roles: ['admin', 'comercial', 'lectura'] },
+  { key: 'importadores', label: 'Importadores', roles: ['admin', 'comercial'] },
   { key: 'configuracion', label: 'Configuración', roles: ['admin'] },
   { key: 'usuarios', label: 'Usuarios', roles: ['admin'] },
 ];
