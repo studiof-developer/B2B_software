@@ -29,6 +29,8 @@ services:
       PORT: 4000
       JWT_SECRET: ${JWT_SECRET}
       FRONTEND_ORIGIN: http://localhost:${FRONTEND_PORT:-5173}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
 
   frontend:
     build: ./frontend

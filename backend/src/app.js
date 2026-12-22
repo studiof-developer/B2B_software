@@ -7,6 +7,8 @@ import configRouter from './routes/config.js';
 import importsRouter from './routes/imports.js';
 import companiesRouter from './routes/companies.js';
 import contactsRouter from './routes/contacts.js';
+import sequencesRouter from './routes/sequences.js';
+import firstLinesRouter from './routes/firstLines.js';
 import { requireAuth, requireRole } from './auth.js';
 import { securityHeaders } from './security.js';
 
@@ -26,6 +28,8 @@ export function createApp() {
   app.use('/api/imports', requireAuth, importsRouter);
   app.use('/api/companies', requireAuth, requireRole('admin', 'comercial'), companiesRouter);
   app.use('/api/contacts', requireAuth, requireRole('admin', 'comercial'), contactsRouter);
+  app.use('/api/sequences', requireAuth, requireRole('admin', 'comercial'), sequencesRouter);
+  app.use('/api/first-lines', requireAuth, requireRole('admin', 'comercial'), firstLinesRouter);
   app.use('/api', requireAuth, configRouter); // /status, /config, /enabled
 
   app.use((req, res) => res.status(404).json({ error: 'No encontrado' }));

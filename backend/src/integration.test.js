@@ -293,3 +293,94 @@ test('contactos: revisión previa, importación, filtros, exportación y supresi
   const { rows: [log] } = await pool.query("SELECT detail FROM audit_log WHERE action = 'contacto_eliminado'");
   assert.ok(!JSON.stringify(log.detail).includes('ana@')); // el registro no guarda el correo
 });
+
+test('secuencias y primeras líneas: plantillas, vista previa bloqueada si falta algo, IA con aprobación humana', { skip }, async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  const { aiClient } = await import('./ai.js');
+  const adm = (await call('/api/auth/login', { method: 'POST', body: { username: 'admin1', password: 'clave-de-prueba-1' } })).cookie;
+  const lect = (await call('/api/auth/login', { method: 'POST', body: { username: 'lectura2', password: 'otra-clave-larga' } })).cookie;
+
+  assert.equal((await call('/api/sequences', { cookie: lect })).res.status, 403);
+  assert.equal((await call('/api/first-lines', { cookie: lect })).res.status, 403);
+  assert.ok((await call('/api/sequences/variables', { cookie: adm })).json.firstLine);
+
+  const mk = await call('/api/sequences', { method: 'POST', cookie: adm, body: { name: 'Primer contacto' } });
+  assert.equal(mk.res.status, 201);
+  assert.equal((await call('/api/sequences', { method: 'POST', cookie: adm, body: { name: 'Primer contacto' } })).res.status, 400);
+  const seqId = mk.json.id;
+  const step = (extra) => ({ step: 1, language: 'es', subject: 'Para {{company}}', body: '{{firstLine}}\nMOQ {{moq}}, pago {{paymentTerms}}. {{senderName}}', ...extra });
+  const put = (steps) => call(`/api/sequences/${seqId}`, { method: 'PUT', cookie: adm, body: { name: 'Primer contacto', steps } });
+  assert.equal((await put([step({ body: 'Hola {{nombre}}' })])).res.status, 400);
+  assert.equal((await put([step({ body: 'Arancel 0 % para ti' })])).res.status, 400);
+  assert.equal((await put([step(), step({ language: 'en' })])).res.status, 200);
+  const listed = (await call('/api/sequences', { cookie: adm })).json.find((s) => s.id === seqId);
+  assert.deepEqual(listed.steps.map((s) => s.language), ['en', 'es']);
+
+  const luis = (await call('/api/contacts?q=luis', { cookie: adm })).json.items[0];
+  const rosa = (await call('/api/contacts?q=rosa', { cookie: adm })).json.items[0];
+  const preview = (body = {}) => call(`/api/sequences/${seqId}/preview`, { method: 'POST', cookie: adm, body: { contactId: luis.id, step: 1, ...body } });
+
+  // configuración completa, para aislar lo que queremos probar
+  const cfg = (await call('/api/config', { cookie: adm })).json;
+  const full = { ...cfg, paymentTerms: '30% anticipo', capacityPerWeek: 2000, leadTimes: { sampleDays: 10, productionDays: 30 }, sender: { companyName: 'Fabrica Ejemplo', physicalAddress: 'Calle Falsa 123' } };
+  assert.equal((await call('/api/config', { method: 'PUT', cookie: adm, body: full })).res.status, 200);
+
+  let p = (await preview()).json;
+  assert.equal(p.ready, false); // aún no hay primera línea
+  assert.deepEqual(p.missing.map((m) => m.name), ['firstLine']);
+  assert.match(p.subject, /Para Zeta Textil/);
+  assert.match(p.body, /Calle Falsa 123/);
+  assert.equal((await preview({ step: 9 })).res.status, 404);
+
+  // IA apagada sin clave: la función queda apagada, no rota
+  aiClient.current = null;
+  assert.equal((await call('/api/first-lines/status', { cookie: adm })).json.aiEnabled, false);
+  assert.equal((await call('/api/first-lines/generate', { method: 'POST', cookie: adm, body: { contactIds: [luis.id] } })).res.status, 503);
+
+  // con cliente falso: genera borradores, nunca manda el correo a la IA
+  const seen = [];
+  aiClient.current = { messages: { create: async (req) => {
+    seen.push(JSON.stringify(req));
+    return { stop_reason: 'end_turn', content: [{ type: 'text', text: req.messages[0].content.includes('Gerente') ? 'NINGUNA' : 'Vi que Zeta Textil importa drill con regularidad.' }] };
+  } } };
+  const gen = async (ids) => (await call('/api/first-lines/generate', { method: 'POST', cookie: adm, body: { contactIds: ids } })).json;
+  assert.equal((await call('/api/first-lines/generate', { method: 'POST', cookie: adm, body: { contactIds: [] } })).res.status, 400);
+  const g1 = await gen([luis.id, rosa.id]);
+  assert.equal(g1.generated + g1.failed.length, 2);
+  assert.ok(!seen.join('').includes('@')); // ni un correo viajó a la IA
+  assert.equal((await call('/api/first-lines/generate', { method: 'POST', cookie: lect, body: { contactIds: [luis.id] } })).res.status, 403);
+
+  const text = 'Vi que Zeta Textil importa pantalón drill con regularidad.';
+  const edit = (approve, t = text) => call(`/api/first-lines/${luis.id}`, { method: 'PUT', cookie: adm, body: { text: t, approve } });
+  assert.equal((await edit(false, 'corta')).res.status, 400);
+  assert.equal((await edit(false, 'Con arancel 0 % ahorran mucho en cada pedido.')).res.status, 400);
+  assert.equal((await edit(false)).res.status, 200);
+  p = (await preview()).json;
+  assert.deepEqual([p.firstLineDraft, p.ready], [true, false]); // borrador: se ve, pero no está lista
+  assert.match(p.body, /Vi que Zeta Textil/);
+
+  assert.equal((await edit(true)).res.status, 200);
+  p = (await preview()).json;
+  assert.deepEqual([p.firstLineDraft, p.ready], [false, true]);
+  assert.match(p.body, /MOQ 300, pago 30% anticipo/);
+
+  // regenerar no pisa una aprobada
+  seen.length = 0;
+  const g2 = await gen([luis.id]);
+  assert.deepEqual([g2.generated, g2.skipped], [0, 1]);
+  assert.equal(seen.length, 0);
+  assert.equal((await call('/api/first-lines?status=aprobada', { cookie: adm })).json.length, 1);
+
+  // dato comercial faltante bloquea la vista previa lista
+  await call('/api/config', { method: 'PUT', cookie: adm, body: { ...full, paymentTerms: null } });
+  p = (await preview()).json;
+  assert.equal(p.ready, false);
+  assert.ok(p.missing.some((m) => m.name === 'paymentTerms'));
+  await call('/api/config', { method: 'PUT', cookie: adm, body: cfg });
+
+  // al eliminar a la persona, su línea se va con ella; y la secuencia se puede borrar
+  await call(`/api/contacts/${luis.id}`, { method: 'DELETE', cookie: adm });
+  assert.equal((await pool.query('SELECT 1 FROM first_lines WHERE contact_id = $1', [luis.id])).rowCount, 0);
+  assert.equal((await call(`/api/sequences/${seqId}`, { method: 'DELETE', cookie: adm })).res.status, 200);
+  aiClient.current = null;
+});

@@ -43,3 +43,15 @@ export const importContacts = (file, { legalBasis, source, allowPersonal = [] })
 export const fetchContacts = (params) => request(`/contacts?${new URLSearchParams(params)}`);
 export const deleteContact = (id, block = true) => request(`/contacts/${id}${block ? '' : '?block=0'}`, { method: 'DELETE' });
 export const fetchContactExport = (id) => request(`/contacts/${id}/export`);
+
+export const fetchVariables = () => request('/sequences/variables');
+export const fetchSequences = () => request('/sequences');
+export const createSequence = (name) => request('/sequences', { method: 'POST', body: { name } });
+export const saveSequence = (id, name, steps) => request(`/sequences/${id}`, { method: 'PUT', body: { name, steps } });
+export const deleteSequence = (id) => request(`/sequences/${id}`, { method: 'DELETE' });
+export const previewSequence = (id, body) => request(`/sequences/${id}/preview`, { method: 'POST', body });
+export const fetchAiStatus = () => request('/first-lines/status');
+export const fetchFirstLines = () => request('/first-lines');
+export const generateFirstLines = (contactIds) => request('/first-lines/generate', { method: 'POST', body: { contactIds } });
+export const saveFirstLine = (contactId, text, approve) => request(`/first-lines/${contactId}`, { method: 'PUT', body: { text, approve } });
+export const deleteFirstLine = (contactId) => request(`/first-lines/${contactId}`, { method: 'DELETE' });
