@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Toaster } from 'react-hot-toast';
-import { fetchMe, logout } from './api.js';
+import { fetchMe, fetchReplyCount, logout } from './api.js';
 import Login from './Login.jsx';
 import Users from './Users.jsx';
 import Configuracion from './Configuracion.jsx';
@@ -10,6 +10,7 @@ import Secuencias from './Secuencias.jsx';
 import Inicio from './Inicio.jsx';
 import Envios from './Envios.jsx';
 import Buzones from './Buzones.jsx';
+import Respuestas from './Respuestas.jsx';
 import { Logo } from './components/Logo.jsx';
 import { Icon } from './components/icons.jsx';
 import { ROLE_LABELS, canOpen, visibleTabs } from './lib/nav.js';
@@ -31,6 +32,14 @@ export default function App() {
   const [open, setOpen] = useState(false); // menú en móvil
   const [palette, setPalette] = useState(false);
   const [dark, toggleTheme] = useTheme();
+  const [newReplies, setNewReplies] = useState(0);
+  const refreshNew = () => fetchReplyCount().then((r) => setNewReplies(r.new)).catch(() => {});
+  useEffect(() => {
+    if (!me || !canOpen(me.role, 'respuestas')) return undefined;
+    refreshNew();
+    const t = setInterval(refreshNew, 30000);
+    return () => clearInterval(t);
+  }, [me]);
   useEffect(() => { fetchMe().then(setMe).catch(() => setMe(null)); }, []);
   const go = (key) => { setTab(key); setOpen(false); history.replaceState(null, '', `#${key}`); window.scrollTo(0, 0); };
 
@@ -63,7 +72,7 @@ export default function App() {
           {visibleTabs(me.role).map((t) => (
             <button key={t.key} onClick={() => go(t.key)} aria-current={current === t.key ? 'page' : undefined}
               className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition duration-200 active:scale-[0.97] ${current === t.key ? 'bg-accent text-white shadow-md shadow-accent/30' : 'text-greige-ink hover:bg-accent-soft hover:text-accent'}`}>
-              <Icon name={t.key} size={19} />{t.label}
+              <Icon name={t.key} size={19} />{t.label}{t.key === 'respuestas' && newReplies > 0 && <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-danger px-1.5 text-[11px] font-bold leading-5 text-white anim-pop">{newReplies}</span>}
             </button>
           ))}
         </nav>
@@ -81,7 +90,7 @@ export default function App() {
 
       <main className="px-4 py-6 md:ml-64 md:px-10 md:py-10">
         <div className="mx-auto max-w-7xl" key={current}>
-          {current === 'usuarios' ? <Users me={me} /> : current === 'configuracion' ? <Configuracion /> : current === 'importadores' ? <Importadores me={me} /> : current === 'contactos' ? <Contactos /> : current === 'secuencias' ? <Secuencias /> : current === 'envios' ? <Envios /> : current === 'buzones' ? <Buzones /> : <Inicio me={me} go={go} />}
+          {current === 'usuarios' ? <Users me={me} /> : current === 'configuracion' ? <Configuracion /> : current === 'importadores' ? <Importadores me={me} /> : current === 'contactos' ? <Contactos /> : current === 'secuencias' ? <Secuencias /> : current === 'envios' ? <Envios /> : current === 'buzones' ? <Buzones /> : current === 'respuestas' ? <Respuestas onChange={refreshNew} /> : <Inicio me={me} go={go} />}
         </div>
       </main>
       <Toaster position="top-center" toastOptions={toastOptions} />

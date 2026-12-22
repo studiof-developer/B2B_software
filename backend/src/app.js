@@ -10,6 +10,7 @@ import contactsRouter from './routes/contacts.js';
 import mailboxesRouter from './routes/mailboxes.js';
 import enrollmentsRouter from './routes/enrollments.js';
 import unsubscribeRouter from './routes/unsubscribe.js';
+import repliesRouter from './routes/replies.js';
 import dashboardRouter from './routes/dashboard.js';
 import sequencesRouter from './routes/sequences.js';
 import firstLinesRouter from './routes/firstLines.js';
@@ -35,6 +36,7 @@ export function createApp() {
   app.use('/api/contacts', requireAuth, requireRole('admin', 'comercial'), contactsRouter);
   app.use('/api/mailboxes', requireAuth, requireRole('admin'), mailboxesRouter);
   app.use('/api/enrollments', requireAuth, requireRole('admin', 'comercial'), enrollmentsRouter);
+  app.use('/api/replies', requireAuth, requireRole('admin', 'comercial'), repliesRouter);
   app.use('/api/dashboard', requireAuth, dashboardRouter);
   app.use('/api/sequences', requireAuth, requireRole('admin', 'comercial'), sequencesRouter);
   app.use('/api/first-lines', requireAuth, requireRole('admin', 'comercial'), firstLinesRouter);

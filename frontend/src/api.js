@@ -67,3 +67,9 @@ export const enrollContacts = (sequenceId, contactIds) => request('/enrollments'
 export const fetchEnrollments = (status) => request(`/enrollments${status ? `?status=${status}` : ''}`);
 export const actEnrollment = (id, action) => request(`/enrollments/${id}`, { method: 'PATCH', body: { action } });
 export const fetchSentEmails = () => request('/enrollments/emails');
+
+export const fetchReplies = (q = '') => request(`/replies${q}`);
+export const fetchReplyCount = () => request('/replies/count');
+export const updateReply = (id, patch) => request(`/replies/${id}`, { method: 'PATCH', body: patch });
+export const checkReplies = () => request('/replies/check', { method: 'POST' });
+export const testMailboxImap = (id) => request(`/mailboxes/${id}/test-imap`, { method: 'POST' });

@@ -527,3 +527,110 @@ test('envíos: buzones cifrados, inscripción, motor de envío con sus bloqueos,
   assert.equal((await tick(new Date(T0.getTime() + D + 9 * 3600000))).skipped, 'envío apagado');
   await call('/api/config', { method: 'PUT', cookie: adm, body: cfg });
 });
+
+test('respuestas: lectura, clasificación, secuencia detenida, rebotes, bajas y permisos', { skip }, async () => {
+  const { processMessages, runInboxTick } = await import('./inbox.js');
+  const { inbox } = await import('./routes/replies.js');
+  const mb = await import('./routes/mailboxes.js');
+  const login = async (u, p) => (await call('/api/auth/login', { method: 'POST', body: { username: u, password: p } })).cookie;
+  const adm = await login('admin1', 'clave-de-prueba-1');
+  const lect = await login('lectura2', 'otra-clave-larga');
+
+  assert.equal((await call('/api/replies', { cookie: lect })).res.status, 403);
+  assert.equal((await call('/api/replies/count')).res.status, 401);
+
+  // buzón con IMAP
+  const { rows: [box0] } = await pool.query('SELECT id FROM mailboxes LIMIT 1');
+  const boxId = box0.id;
+  assert.equal((await call(`/api/mailboxes/${boxId}`, { method: 'PATCH', cookie: adm, body: { imapHost: 'imap.fabrica-ejemplo.test', imapPort: 993, active: true } })).res.status, 200);
+  assert.equal((await call(`/api/mailboxes/${boxId}`, { method: 'PATCH', cookie: adm, body: { imapHost: 'no valido' } })).res.status, 400);
+  mb.transport.imap = async () => { throw new Error('LOGIN fallido'); };
+  assert.equal((await call(`/api/mailboxes/${boxId}/test-imap`, { method: 'POST', cookie: adm })).res.status, 502);
+  mb.transport.imap = async () => true;
+  assert.equal((await call(`/api/mailboxes/${boxId}/test-imap`, { method: 'POST', cookie: adm })).json.ok, true);
+
+  // contactos con un correo enviado (message_id conocido) y su inscripción activa
+  const { rows: [co] } = await pool.query("SELECT id FROM companies WHERE name = 'Zeta Textil S.A.'");
+  const { rows: [seq] } = await pool.query('SELECT id FROM sequences LIMIT 1');
+  const mk = async (email, name) => {
+    const { rows: [c] } = await pool.query(`INSERT INTO contacts (company_id, email, first_name, name, language, country, is_purchasing, source, legal_basis) VALUES ($1, $2, $3, $3, 'es', 'MX', true, 'prueba', 'interes_legitimo') RETURNING id`, [co.id, email, name]);
+    const { rows: [e] } = await pool.query('INSERT INTO enrollments (contact_id, sequence_id, mailbox_id, current_step, next_send_at) VALUES ($1, $2, $3, 1, now() + interval \'30 days\') RETURNING id', [c.id, seq.id, boxId]);
+    await pool.query(`INSERT INTO emails (enrollment_id, contact_id, mailbox_id, step, subject, body, message_id, status) VALUES ($1, $2, $3, 1, 's', 'b', $4, 'enviado')`, [e.id, c.id, boxId, `<sent-${name}@test>`]);
+    return { id: c.id, enrollmentId: e.id };
+  };
+  const R = await mk('r@zeta-textil.test', 'Rita'); const U = await mk('u@zeta-textil.test', 'Uriel'); const X = await mk('x@zeta-textil.test', 'Xavi');
+  const O = await mk('o@zeta-textil.test', 'Olga'); const Bn = await mk('bn@zeta-textil.test', 'Bruno');
+  await pool.query("UPDATE companies SET stage = 'contactado' WHERE id = $1", [co.id]);
+  const state = async (c) => (await pool.query('SELECT status, last_error FROM enrollments WHERE id = $1', [c.enrollmentId])).rows[0];
+
+  const msg = (over) => ({ messageId: `<in-${Math.random()}@x>`, inReplyTo: null, references: [], from: '', subject: 'Re: Hola', text: '', date: new Date(), headers: {}, contentType: 'text/plain', ...over });
+  const ai = { messages: { create: async (req) => {
+    const t = req.messages[0].content;
+    return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(/precio|cotiz/i.test(t) ? { category: 'interesado', summary: 'Pide cotización' } : { category: 'no_interesado', summary: 'Rechaza' }) }] };
+  } } };
+  const box = { id: boxId };
+  const run = (messages) => processMessages(pool, box, messages, { aiClient: ai });
+
+  // 1) respuesta interesada (por Message-ID) → clasificada por IA, secuencia detenida, empresa "respondió"
+  let out = await run([msg({ from: 'r@zeta-textil.test', inReplyTo: '<sent-Rita@test>', text: 'Hola, mándenme precios y cotización.\n\nOn Mon Luis wrote:\n> Pedido mínimo 300' })]);
+  assert.equal(out.replies, 1);
+  const rep = (await call('/api/replies', { cookie: adm })).json[0];
+  assert.deepEqual([rep.category, rep.categorySource, rep.summary, rep.status], ['interesado', 'ia', 'Pide cotización', 'nueva']);
+  assert.ok(!rep.body.includes('Pedido mínimo')); // lo citado se quita
+  assert.deepEqual(await state(R), { status: 'detenida', last_error: 'Respondió' });
+  assert.equal((await pool.query('SELECT stage FROM companies WHERE id = $1', [co.id])).rows[0].stage, 'respondio');
+  assert.equal((await call('/api/replies/count', { cookie: adm })).json.new, 1);
+  assert.equal((await run([msg({ messageId: rep.id && (await pool.query('SELECT message_id FROM replies WHERE id = $1', [rep.id])).rows[0].message_id, from: 'r@zeta-textil.test' })])).replies, 0); // mismo mensaje: no se duplica
+
+  // 2) pide la baja → regla (sin IA), correo bloqueado
+  out = await run([msg({ from: 'u@zeta-textil.test', references: ['<sent-Uriel@test>'], text: 'Please unsubscribe me from this list.' })]);
+  assert.equal((await pool.query("SELECT category, category_source FROM replies WHERE contact_id = $1", [U.id])).rows[0].category, 'baja');
+  assert.equal((await pool.query('SELECT email_status FROM contacts WHERE id = $1', [U.id])).rows[0].email_status, 'baja');
+  assert.equal((await pool.query("SELECT 1 FROM suppressions WHERE email = 'u@zeta-textil.test'")).rowCount, 1);
+
+  // 3) respuesta automática: se anota, NO frena la secuencia
+  out = await run([msg({ from: 'x@zeta-textil.test', inReplyTo: '<sent-Xavi@test>', subject: 'Fuera de la oficina', text: 'Vuelvo el lunes', headers: { 'auto-submitted': 'auto-replied' } })]);
+  assert.equal(out.auto, 1);
+  assert.equal((await state(X)).status, 'activa');
+  assert.equal((await call('/api/replies', { cookie: adm })).json.some((r) => r.contactId === X.id), false); // no sale en la bandeja
+
+  // 4) rebote duro frena y marca; rebote temporal solo se anota
+  out = await run([msg({ from: 'MAILER-DAEMON@mx.test', subject: 'Undelivered Mail Returned', text: 'Final-Recipient: rfc822; o@zeta-textil.test\nStatus: 5.1.1\nuser unknown' })]);
+  assert.equal(out.bounces, 1);
+  assert.equal((await pool.query('SELECT email_status FROM contacts WHERE id = $1', [O.id])).rows[0].email_status, 'rebotado');
+  assert.equal((await state(O)).last_error, 'El correo rebotó');
+  await run([msg({ from: 'postmaster@mx.test', subject: 'Delivery Status Notification', text: 'Final-Recipient: rfc822; bn@zeta-textil.test\nStatus: 4.2.2\nmailbox full' })]);
+  assert.equal((await pool.query('SELECT email_status FROM contacts WHERE id = $1', [Bn.id])).rows[0].email_status, 'revisado');
+  assert.equal((await state(Bn)).status, 'activa');
+
+  // 5) mensajes de desconocidos no se guardan; sin IA queda "otro" para una persona
+  out = await run([msg({ from: 'desconocido@otro.test', text: 'hola' })]);
+  assert.equal(out.ignored, 1);
+  const noAi = await processMessages(pool, box, [msg({ from: 'bn@zeta-textil.test', inReplyTo: '<sent-Bruno@test>', text: 'Gracias, lo reviso con mi equipo.' })], { aiClient: null });
+  assert.equal(noAi.replies, 1);
+  assert.equal((await pool.query("SELECT category, category_source FROM replies WHERE contact_id = $1 AND kind = 'respuesta'", [Bn.id])).rows[0].category, 'otro');
+
+  // la persona corrige y revisa
+  const bruno = (await call('/api/replies?status=nueva', { cookie: adm })).json.find((r) => r.contactId === Bn.id);
+  assert.equal((await call(`/api/replies/${bruno.id}`, { method: 'PATCH', cookie: adm, body: { category: 'inventada' } })).res.status, 400);
+  assert.equal((await call(`/api/replies/${bruno.id}`, { method: 'PATCH', cookie: adm, body: { category: 'pregunta', status: 'revisada' } })).res.status, 200);
+  const fixed = (await call('/api/replies?category=pregunta', { cookie: adm })).json[0];
+  assert.deepEqual([fixed.categorySource, fixed.status], ['persona', 'revisada']);
+
+  // vuelta de lectura completa con un lector falso: respeta el interruptor, guarda el avance y reporta errores
+  await call('/api/enabled', { method: 'PUT', cookie: adm, body: { enabled: false } });
+  assert.match((await runInboxTick({ fetcher: async () => ({ messages: [], lastUid: 1, uidValidity: 1 }) })).skipped, /apagados/);
+  const cfg = (await call('/api/config', { cookie: adm })).json;
+  await pool.query("INSERT INTO app_settings (key, value) VALUES ('b2b_enabled', 'true') ON CONFLICT (key) DO UPDATE SET value = 'true'");
+  const tickOut = await runInboxTick({ fetcher: async () => ({ messages: [], lastUid: 42, uidValidity: 7 }), aiClient: null });
+  assert.equal(tickOut.boxes[0].replies, 0);
+  const { rows: [b] } = await pool.query('SELECT imap_last_uid, imap_uidvalidity, imap_error FROM mailboxes WHERE id = $1', [boxId]);
+  assert.deepEqual([Number(b.imap_last_uid), Number(b.imap_uidvalidity), b.imap_error], [42, 7, null]);
+  const bad = await runInboxTick({ fetcher: async () => { throw new Error('connect ETIMEDOUT'); } });
+  assert.match(bad.boxes[0].error, /ETIMEDOUT/);
+  assert.match((await call('/api/mailboxes', { cookie: adm })).json[0].imapError, /ETIMEDOUT/);
+  inbox.tick = async () => ({ boxes: [] });
+  assert.equal((await call('/api/replies/check', { method: 'POST', cookie: adm })).res.status, 200);
+  await pool.query("DELETE FROM app_settings WHERE key = 'b2b_enabled'");
+  assert.ok(cfg);
+});

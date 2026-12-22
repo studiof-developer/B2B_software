@@ -15,7 +15,9 @@
     "cors": "^2.8.5",
     "csv-parse": "^7.0.3",
     "express": "^4.19.2",
+    "imapflow": "^2.15.1",
     "jsonwebtoken": "^9.0.3",
+    "mailparser": "^3.15.8",
     "multer": "^2.5.0",
     "nodemailer": "^11.1.0",
     "pg": "^8.12.0"
