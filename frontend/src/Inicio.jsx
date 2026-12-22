@@ -1,28 +1,38 @@
 import { useEffect, useState } from 'react';
 import { fetchDashboard } from './api.js';
-import { Badge, Card, PageHeader } from './components/ui.jsx';
+import { Badge, Card, PageHeader, Ring, Skeleton } from './components/ui.jsx';
 import { Icon } from './components/icons.jsx';
 import { ROLE_LABELS } from './lib/nav.js';
+import { useCountUp } from './lib/anim.js';
 
 const STAGES = [['nuevo', 'Nuevos'], ['calificado', 'Calificados'], ['contactado', 'Contactados'], ['respondio', 'Respondieron'], ['cotizando', 'Cotizando'], ['pedido_prueba', 'Pedido de prueba'], ['cliente', 'Clientes']];
 
 function Stat({ icon, label, value, hint }) {
+  const n = useCountUp(value);
   return (
-    <Card className="flex items-start gap-4 !p-5">
+    <Card className="lift flex items-start gap-4 !p-5">
       <div className="rounded-xl bg-accent-soft p-3 text-accent"><Icon name={icon} size={22} /></div>
       <div>
         <div className="text-sm text-greige-ink">{label}</div>
-        <div className="text-3xl font-extrabold tracking-tight">{value}</div>
+        <div className="text-3xl font-extrabold tracking-tight">{n}</div>
         {hint && <div className="mt-0.5 text-xs text-greige">{hint}</div>}
       </div>
     </Card>
   );
 }
 
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
+
 export default function Inicio({ me, go }) {
   const [d, setD] = useState(null);
   useEffect(() => { fetchDashboard().then(setD).catch(() => {}); }, []);
-  if (!d) return <PageHeader title={`Hola, ${me.fullName}`} subtitle="Cargando tu tablero…" />;
+  if (!d) return (
+    <>
+      <PageHeader title={`${greeting()}, ${me.fullName.split(' ')[0]}`} subtitle="Cargando tu tablero…" />
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map((k) => <Skeleton key={k} className="h-28" />)}</div>
+      <Skeleton className="h-72" />
+    </>
+  );
 
   const max = Math.max(1, ...STAGES.map(([k]) => d.companies.byStage[k] ?? 0));
   const { status } = d;
@@ -50,13 +60,13 @@ export default function Inicio({ me, go }) {
         <Card className="lg:col-span-2">
           <h2 className="mb-5 text-lg font-bold">Embudo de importadores</h2>
           <div className="flex flex-col gap-3">
-            {STAGES.map(([k, label]) => {
+            {STAGES.map(([k, label], i) => {
               const n = d.companies.byStage[k] ?? 0;
               return (
                 <div key={k} className="flex items-center gap-3 text-sm">
                   <span className="w-36 shrink-0 text-greige-ink">{label}</span>
                   <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line">
-                    <div className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-accent transition-all duration-700" style={{ width: `${(n / max) * 100}%` }} />
+                    <div className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-accent transition-all duration-700" style={{ width: `${(n / max) * 100}%`, transitionDelay: `${i * 70}ms` }} />
                   </div>
                   <span className="w-10 text-right font-semibold">{n}</span>
                 </div>
@@ -67,7 +77,7 @@ export default function Inicio({ me, go }) {
         </Card>
 
         <Card>
-          <h2 className="mb-4 text-lg font-bold">Primeros pasos</h2>
+          <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">Primeros pasos</h2><Ring value={steps.filter((s) => s[1]).length / steps.length} label={`${steps.filter((s) => s[1]).length}/${steps.length}`} /></div>
           <ul className="flex flex-col gap-2.5">
             {steps.map(([text, done, tab]) => (
               <li key={text}>

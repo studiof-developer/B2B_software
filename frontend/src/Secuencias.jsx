@@ -4,6 +4,7 @@ import {
   createSequence, deleteFirstLine, deleteSequence, fetchAiStatus, fetchContacts, fetchFirstLines, fetchSequences, fetchVariables,
   generateFirstLines, previewSequence, saveFirstLine, saveSequence,
 } from './api.js';
+import { askConfirm } from './lib/confirm.jsx';
 import { Button, Card, PageHeader } from './components/ui.jsx';
 
 const BOX = 'rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/70';
@@ -46,7 +47,7 @@ function Plantillas() {
     try { await saveSequence(sel, name, steps); toast.success('Secuencia guardada'); await load(sel); } catch (e) { toast.error(e.message); }
   }
   async function remove() {
-    if (!window.confirm(`¿Eliminar la secuencia "${name}" con todos sus pasos?`)) return;
+    if (!(await askConfirm(`¿Eliminar la secuencia "${name}" con todos sus pasos?`, { title: 'Confirma la acción', confirmLabel: 'Sí, continuar' }))) return;
     try { await deleteSequence(sel); setSel(null); setSteps([]); await load(); } catch (e) { toast.error(e.message); }
   }
   async function runPreview() {

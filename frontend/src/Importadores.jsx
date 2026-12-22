@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { fetchCompanies, fetchImports, previewImport, runImport, setCompanyStage, undoImport } from './api.js';
+import { askConfirm } from './lib/confirm.jsx';
 import { Button, Card, PageHeader } from './components/ui.jsx';
 
 const SOURCES = [['importyeti', 'ImportYeti'], ['veritrade', 'Veritrade'], ['datasur', 'Datasur'], ['otro', 'Otra fuente']];
@@ -117,7 +118,7 @@ export default function Importadores({ me }) {
     try { await setCompanyStage(c.id, next, reason); load(); } catch (e) { toast.error(e.message); }
   }
   async function undo(b) {
-    if (!window.confirm(`¿Deshacer la importación de "${b.filename}"? Se borran sus filas y se recalculan las empresas.`)) return;
+    if (!(await askConfirm(`¿Deshacer la importación de "${b.filename}"? Se borran sus filas y se recalculan las empresas.`, { title: 'Confirma la acción', confirmLabel: 'Sí, continuar' }))) return;
     try { await undoImport(b.id); toast.success('Importación deshecha'); refresh(); } catch (e) { toast.error(e.message); }
   }
 

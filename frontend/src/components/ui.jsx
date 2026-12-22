@@ -9,7 +9,7 @@ export const PageHeader = ({ title, subtitle, action }) => (
 );
 
 export const Card = ({ children, className = '' }) => (
-  <div className={`glass-card anim-rise rounded-2xl p-6 ${className}`}>{children}</div>
+  <div className={`glass-card anim-rise rounded-3xl p-6 ${className}`}>{children}</div>
 );
 
 const INPUT = 'rounded-xl border border-line bg-paper/70 px-4 py-2.5 text-[15px] outline-none transition placeholder:text-greige focus:border-accent focus:ring-2 focus:ring-accent/30';
@@ -33,7 +33,7 @@ export const SelectField = ({ label, options, ...props }) => (
 export const Button = ({ variant = 'primary', className = '', ...props }) => (
   <button
     {...props}
-    className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+    className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 ${
       variant === 'primary'
         ? 'bg-accent text-white shadow-md shadow-accent/25 hover:bg-accent-hover'
         : 'border border-line bg-paper/60 text-ink hover:border-accent/40 hover:bg-accent-soft'
@@ -45,3 +45,19 @@ const TONES = { ok: 'bg-ok-bg text-ok', warn: 'bg-warn-bg text-warn', danger: 'b
 export const Badge = ({ tone = 'neutral', children }) => (
   <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONES[tone]}`}>{children}</span>
 );
+
+export const Skeleton = ({ className = '' }) => <div className={`skeleton ${className}`} />;
+
+// Anillo de progreso (como los de actividad de Apple).
+export function Ring({ value, size = 64, label }) {
+  const r = (size - 10) / 2; const c = 2 * Math.PI * r;
+  return (
+    <div className="relative" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--line)" strokeWidth="7" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--accent)" strokeWidth="7" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - value)} style={{ transition: 'stroke-dashoffset 1s cubic-bezier(.22,1,.36,1)' }} />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center text-sm font-bold">{label}</div>
+    </div>
+  );
+}

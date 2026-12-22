@@ -12,19 +12,28 @@ import { Logo } from './components/Logo.jsx';
 import { Icon } from './components/icons.jsx';
 import { ROLE_LABELS, canOpen, visibleTabs } from './lib/nav.js';
 import { useTheme } from './lib/theme.js';
+import { ConfirmHost } from './lib/confirm.jsx';
+import CommandPalette from './components/CommandPalette.jsx';
 
-const toastStyle = { style: { background: 'var(--paper)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: '14px' } };
+const toastOptions = {
+  duration: 3500,
+  className: 'glass-card',
+  style: { background: 'color-mix(in srgb, var(--paper) 80%, transparent)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: '18px', padding: '12px 16px', fontSize: '14px', fontWeight: 500, backdropFilter: 'blur(20px)' },
+  success: { iconTheme: { primary: '#22c55e', secondary: '#fff' } },
+  error: { iconTheme: { primary: '#ef4444', secondary: '#fff' } },
+};
 
 export default function App() {
   const [me, setMe] = useState(undefined); // undefined = cargando, null = sin sesión
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'inicio');
   const [open, setOpen] = useState(false); // menú en móvil
+  const [palette, setPalette] = useState(false);
   const [dark, toggleTheme] = useTheme();
   useEffect(() => { fetchMe().then(setMe).catch(() => setMe(null)); }, []);
   const go = (key) => { setTab(key); setOpen(false); history.replaceState(null, '', `#${key}`); window.scrollTo(0, 0); };
 
   if (me === undefined) return null;
-  if (!me) return <><Login onLogin={setMe} /><Toaster {...{ toastOptions: toastStyle }} /></>;
+  if (!me) return <><Login onLogin={setMe} /><Toaster position="top-center" toastOptions={toastOptions} /></>;
 
   const current = canOpen(me.role, tab) ? tab : 'inicio'; // una pestaña sin permiso cae en Inicio
   const exit = () => logout().finally(() => { setMe(null); go('inicio'); });
@@ -45,10 +54,13 @@ export default function App() {
           <Logo />
           <button onClick={() => setOpen(false)} aria-label="Cerrar menú" className="rounded-lg p-1 text-greige md:hidden"><Icon name="cerrar" size={18} /></button>
         </div>
+        <button onClick={() => setPalette(true)} className="mb-4 flex items-center gap-3 rounded-xl border border-line bg-paper/50 px-3 py-2 text-sm text-greige transition hover:border-accent/40">
+          <Icon name="buscar" size={17} />Buscar…<kbd className="ml-auto rounded-md border border-line px-1.5 py-0.5 text-[10px]">Ctrl K</kbd>
+        </button>
         <nav className="flex flex-1 flex-col gap-1">
           {visibleTabs(me.role).map((t) => (
             <button key={t.key} onClick={() => go(t.key)} aria-current={current === t.key ? 'page' : undefined}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${current === t.key ? 'bg-accent text-white shadow-md shadow-accent/30' : 'text-greige-ink hover:bg-accent-soft hover:text-accent'}`}>
+              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition duration-200 active:scale-[0.97] ${current === t.key ? 'bg-accent text-white shadow-md shadow-accent/30' : 'text-greige-ink hover:bg-accent-soft hover:text-accent'}`}>
               <Icon name={t.key} size={19} />{t.label}
             </button>
           ))}
@@ -70,7 +82,9 @@ export default function App() {
           {current === 'usuarios' ? <Users me={me} /> : current === 'configuracion' ? <Configuracion /> : current === 'importadores' ? <Importadores me={me} /> : current === 'contactos' ? <Contactos /> : current === 'secuencias' ? <Secuencias /> : <Inicio me={me} go={go} />}
         </div>
       </main>
-      <Toaster toastOptions={toastStyle} />
+      <Toaster position="top-center" toastOptions={toastOptions} />
+      <ConfirmHost />
+      <CommandPalette tabs={visibleTabs(me.role)} onGo={go} open={palette} setOpen={setPalette} />
     </div>
   );
 }

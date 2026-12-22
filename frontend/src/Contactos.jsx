@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { checkContacts, deleteContact, fetchContactExport, fetchContacts, importContacts } from './api.js';
+import { askConfirm } from './lib/confirm.jsx';
 import { Button, Card, PageHeader } from './components/ui.jsx';
 
 const BASES = [['interes_legitimo', 'Interés legítimo (B2B)'], ['consentimiento', 'Consentimiento'], ['contrato', 'Relación contractual'], ['otra', 'Otra']];
@@ -116,7 +117,7 @@ export default function Contactos() {
     try { download(`contacto-${c.id}.json`, await fetchContactExport(c.id)); } catch (e) { toast.error(e.message); }
   }
   async function remove(c) {
-    if (!window.confirm(`¿Eliminar los datos de ${c.name || c.email}?\n\nSe borra el contacto y su correo queda en la lista de bajas para que no vuelva a cargarse ni a recibir correos.`)) return;
+    if (!(await askConfirm(`¿Eliminar los datos de ${c.name || c.email}?\n\nSe borra el contacto y su correo queda en la lista de bajas para que no vuelva a cargarse ni a recibir correos.`, { title: 'Confirma la acción', confirmLabel: 'Sí, continuar' }))) return;
     try { await deleteContact(c.id); toast.success('Contacto eliminado'); load(); } catch (e) { toast.error(e.message); }
   }
 

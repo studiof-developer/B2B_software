@@ -79,6 +79,7 @@
 }
 
 body {
+  letter-spacing: -0.011em;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
@@ -86,11 +87,11 @@ body {
   text-rendering: optimizeLegibility;
   font-variant-numeric: tabular-nums; /* las cifras alinean en columna */
 }
-/* Resplandor suave de fondo: es lo que le da profundidad al vidrio. */
-body::before {
-  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(900px 500px at 10% -5%, var(--glow-a), transparent 60%), radial-gradient(700px 500px at 100% 0%, var(--glow-b), transparent 60%);
-}
+/* Aurora: manchas de color que derivan despacio detrás del vidrio; es lo que hace que el desenfoque se vea. */
+body::before, body::after { content: ''; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%; filter: blur(70px); opacity: .9; }
+body::before { width: 62vw; height: 62vw; left: -18vw; top: -26vw; background: radial-gradient(circle, var(--glow-a), transparent 68%); animation: drift 26s ease-in-out infinite alternate; }
+body::after { width: 54vw; height: 54vw; right: -16vw; top: -10vw; background: radial-gradient(circle, var(--glow-b), transparent 68%); animation: drift 32s ease-in-out infinite alternate-reverse; }
+@keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(6vw, 7vh, 0) scale(1.18); } }
 ::selection { background-color: #c7d2fe; color: #1e1b4b; }
 
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -117,10 +118,16 @@ body::before {
 .dt tbody tr:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes veil { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.97); } }
 .anim-rise { animation: rise .35s cubic-bezier(.22, 1, .36, 1) backwards; }
+.anim-veil { animation: veil .22s ease-out backwards; }
 .anim-pop { animation: pop .28s cubic-bezier(.22, 1, .36, 1) backwards; }
-@media (prefers-reduced-motion: reduce) { .anim-rise, .anim-pop { animation: none; } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.skeleton { border-radius: 12px; background: linear-gradient(90deg, var(--line) 25%, color-mix(in srgb, var(--line) 40%, transparent) 50%, var(--line) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+.lift { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), box-shadow .3s; }
+.lift:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(24,24,27,.05), 0 18px 36px -14px rgba(67,56,202,.28); }
+@media (prefers-reduced-motion: reduce) { .anim-rise, .anim-pop, .anim-veil, body::before, body::after, .skeleton { animation: none; } .lift:hover { transform: none; } }
 
 /* Controles nativos con la marca: selector de archivo y casillas. */
 input[type='file'] { font-size: 13px; color: var(--greige-ink); }
