@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { fetchCompanies, fetchImports, previewImport, runImport, setCompanyStage, undoImport } from './api.js';
 import { askConfirm } from './lib/confirm.jsx';
-import { Button, Card, PageHeader } from './components/ui.jsx';
+import { Button, Card, PageHeader, Title } from './components/ui.jsx';
 
 const SOURCES = [['importyeti', 'ImportYeti'], ['veritrade', 'Veritrade'], ['datasur', 'Datasur'], ['otro', 'Otra fuente']];
 const FIELDS = [
@@ -44,7 +44,7 @@ function Importer({ onDone }) {
 
   return (
     <Card className="mb-6">
-      <h2 className="mb-4 text-lg font-semibold">Cargar archivo de aduana (CSV)</h2>
+      <Title icon="subir" className="mb-4">Cargar archivo de aduana (CSV)</Title>
       <div className="flex flex-wrap items-end gap-4">
         <label className="flex flex-col gap-1.5"><span className="text-[12px] font-medium text-greige-ink">Fuente</span>
           <select value={source} onChange={(e) => { setSource(e.target.value); if (file) pick(file, e.target.value); }} className={BOX}>{SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -57,7 +57,7 @@ function Importer({ onDone }) {
 
       {preview && (
         <div className="mt-6">
-          <h3 className="mb-1 font-semibold">Revisa cómo se leerá ({preview.total} filas)</h3>
+          <Title icon="ok" size="sm" className="mb-1">Revisa cómo se leerá ({preview.total} filas)</Title>
           <p className="mb-3 text-sm text-greige-ink">{preview.fromSaved ? 'Usé el mapeo que guardaste para esta fuente.' : 'Propuse las columnas por su nombre.'} Corrige lo que no esté bien; se recordará para la próxima vez.</p>
           <div className="mb-4 grid gap-3 sm:grid-cols-3">
             {FIELDS.map(([f, label]) => (
@@ -196,7 +196,7 @@ export default function Importadores({ me }) {
 
       {batches.length > 0 && (
         <Card>
-          <h2 className="mb-3 text-lg font-semibold">Archivos importados</h2>
+          <Title icon="archivo" className="mb-3">Archivos importados</Title>
           <ul className="divide-y divide-line text-sm">
             {batches.map((b) => (
               <li key={b.id} className="flex items-center justify-between gap-4 py-2">

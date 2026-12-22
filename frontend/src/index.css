@@ -88,7 +88,7 @@ body {
   font-variant-numeric: tabular-nums; /* las cifras alinean en columna */
 }
 /* Aurora: manchas de color que derivan despacio detrás del vidrio; es lo que hace que el desenfoque se vea. */
-body::before, body::after { content: ''; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%; filter: blur(70px); opacity: .9; }
+body::before, body::after { content: ''; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%; filter: blur(70px); opacity: .45; }
 body::before { width: 62vw; height: 62vw; left: -18vw; top: -26vw; background: radial-gradient(circle, var(--glow-a), transparent 68%); animation: drift 26s ease-in-out infinite alternate; }
 body::after { width: 54vw; height: 54vw; right: -16vw; top: -10vw; background: radial-gradient(circle, var(--glow-b), transparent 68%); animation: drift 32s ease-in-out infinite alternate-reverse; }
 @keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(6vw, 7vh, 0) scale(1.18); } }
@@ -106,14 +106,14 @@ body::after { width: 54vw; height: 54vw; right: -16vw; top: -10vw; background: r
     background: color-mix(in srgb, var(--paper) 82%, transparent);
     backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
     border: 1px solid var(--line);
-    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 8px 24px -10px rgba(67, 56, 202, 0.12);
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
   }
-  .dark .glass-card { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 28px -10px rgba(99, 102, 241, 0.2); }
+  .dark .glass-card { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
 }
 
 /* Tablas: cabecera fija y filas compactas, igual que el CRM. */
 .dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; text-align: left; }
-.dt thead th { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: 1px solid var(--line); padding: 10px 14px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--greige-ink); white-space: nowrap; }
+.dt thead th { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: 1px solid var(--line); padding: 10px 14px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--greige); white-space: nowrap; }
 .dt tbody td { border-bottom: 1px solid var(--line-soft); padding: 9px 14px; vertical-align: middle; transition: background-color .18s ease; }
 .dt tbody tr:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 
@@ -126,7 +126,7 @@ body::after { width: 54vw; height: 54vw; right: -16vw; top: -10vw; background: r
 @keyframes shimmer { to { background-position: -200% 0; } }
 .skeleton { border-radius: 12px; background: linear-gradient(90deg, var(--line) 25%, color-mix(in srgb, var(--line) 40%, transparent) 50%, var(--line) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 .lift { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), box-shadow .3s; }
-.lift:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(24,24,27,.05), 0 18px 36px -14px rgba(67,56,202,.28); }
+.lift:hover { transform: translateY(-1px); box-shadow: 0 6px 18px -10px rgba(24,24,27,.25); }
 @media (prefers-reduced-motion: reduce) { .anim-rise, .anim-pop, .anim-veil, body::before, body::after, .skeleton { animation: none; } .lift:hover { transform: none; } }
 
 /* Controles nativos con la marca: selector de archivo y casillas. */

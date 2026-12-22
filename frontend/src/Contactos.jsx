@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { checkContacts, deleteContact, fetchContactExport, fetchContacts, importContacts } from './api.js';
 import { askConfirm } from './lib/confirm.jsx';
-import { Button, Card, PageHeader } from './components/ui.jsx';
+import { Button, Card, PageHeader, Title } from './components/ui.jsx';
 
 const BASES = [['interes_legitimo', 'Interés legítimo (B2B)'], ['consentimiento', 'Consentimiento'], ['contrato', 'Relación contractual'], ['otra', 'Otra']];
 const STATUS = { revisado: 'Revisado', rebotado: 'Rebotó', baja: 'Baja', invalido: 'Inválido' };
@@ -39,7 +39,7 @@ function Loader({ onDone }) {
   const willImport = s ? s.accepted + allowed.size : 0;
   return (
     <Card className="mb-6">
-      <h2 className="mb-4 text-lg font-semibold">Cargar contactos (CSV de Apollo o simple)</h2>
+      <Title icon="subir" className="mb-4">Cargar contactos (CSV de Apollo o simple)</Title>
       <div className="flex flex-wrap items-end gap-4">
         <label className="flex flex-col gap-1.5"><span className="text-[12px] font-medium text-greige-ink">Base legal</span>
           <select value={legalBasis} onChange={(e) => setLegalBasis(e.target.value)} className={BOX}>{BASES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>

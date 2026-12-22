@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { fetchConfig, fetchStatus, saveConfig, setEnabled } from './api.js';
-import { Button, Card, PageHeader } from './components/ui.jsx';
+import { Button, Card, PageHeader, Title } from './components/ui.jsx';
 import { fromDraft, getPath, setPath, toDraft } from './lib/configForm.js';
 
 const BOX = 'rounded-xl border bg-paper px-3 py-2 text-[15px] outline-none focus:ring-2 focus:ring-accent/70';
@@ -61,7 +61,7 @@ export default function Configuracion() {
       <Card className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="text-lg font-semibold">Envío y lectura de correos: {status.enabled ? 'ENCENDIDO' : 'apagado'}</div>
+            <Title icon={status.enabled ? 'envios' : 'alerta'}>Envío y lectura de correos: {status.enabled ? 'ENCENDIDO' : 'apagado'}</Title>
             {status.enabled && !status.ready && <p className="text-sm text-danger">Está encendido pero NO envía: falta completar parámetros.</p>}
             {!status.enabled && status.missing.length > 0 && <p className="mt-1 text-sm text-danger">Para encender faltan: {status.missing.map((m) => m.label).join(', ')}.</p>}
             {dirty && <p className="mt-1 text-sm text-greige-ink">Guarda los cambios antes de encender.</p>}
@@ -72,7 +72,7 @@ export default function Configuracion() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-4 text-lg font-semibold">Producto y precio</h2>
+          <Title icon="producto" className="mb-4">Producto y precio</Title>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input path="moq" label="Pedido mínimo (unidades)" type="number" />
             <Input path="incoterm" label="Incoterm" />
@@ -86,13 +86,13 @@ export default function Configuracion() {
         </Card>
 
         <Card>
-          <h2 className="mb-4 text-lg font-semibold">Capacidad y tiempos</h2>
+          <Title icon="reloj" className="mb-4">Capacidad y tiempos</Title>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input path="capacityPerWeek" label="Capacidad por semana (unidades)" type="number" className="sm:col-span-2" />
             <Input path="leadTimes.sampleDays" label="Días para muestras" type="number" />
             <Input path="leadTimes.productionDays" label="Días de producción" type="number" />
           </div>
-          <h2 className="mb-2 mt-6 text-lg font-semibold">Remitente (pie de cada correo)</h2>
+          <Title icon="remitente" className="mb-2 mt-6">Remitente (pie de cada correo)</Title>
           <div className="grid gap-4">
             <Input path="sender.companyName" label="Empresa remitente" />
             <Input path="sender.physicalAddress" label="Dirección física" />
@@ -101,7 +101,7 @@ export default function Configuracion() {
 
         <Card className="lg:col-span-2">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Mercados</h2>
+            <Title icon="mundo">Mercados</Title>
             <Button variant="ghost" onClick={() => edit('markets', [...markets, { code: '', name: '', language: 'en', phase: 2 }])}>Agregar mercado</Button>
           </div>
           {pending.has('markets') && !dirty && <p className="mb-2 text-sm text-danger">Agrega al menos un mercado.</p>}
@@ -119,7 +119,7 @@ export default function Configuracion() {
         </Card>
 
         <Card className="lg:col-span-2">
-          <h2 className="mb-1 text-lg font-semibold">Frases que los correos pueden afirmar</h2>
+          <Title icon="frases" className="mb-1">Frases que los correos pueden afirmar</Title>
           <p className="mb-4 text-sm text-greige-ink">Un correo solo usa una frase si está escrita y marcada como confirmada por gerencia por escrito.</p>
           {[['claims.tariffAdvantage', 'Ventaja arancelaria'], ['claims.capacity', 'Capacidad']].map(([path, label]) => (
             <div key={path} className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
@@ -133,14 +133,14 @@ export default function Configuracion() {
         </Card>
 
         <Card>
-          <h2 className="mb-4 text-lg font-semibold">Envío</h2>
+          <Title icon="envios" className="mb-4">Envío</Title>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input path="sending.windowStart" label="Ventana: inicio" type="time" />
             <Input path="sending.windowEnd" label="Ventana: fin" type="time" />
             <Input path="sending.pacingSeconds" label="Pausa entre correos (s)" type="number" />
             <Input path="sequence.daysBetweenSteps" label="Días de los 4 pasos" hint="Ej.: 0, 3, 7, 13" />
           </div>
-          <h2 className="mb-4 mt-6 text-lg font-semibold">Calentamiento de buzones</h2>
+          <Title icon="llama" className="mb-4 mt-6">Calentamiento de buzones</Title>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input path="warmup.startPerDay" label="Inicio por día" type="number" />
             <Input path="warmup.stepPerDay" label="Aumento por escalón" type="number" />
@@ -150,13 +150,13 @@ export default function Configuracion() {
         </Card>
 
         <Card>
-          <h2 className="mb-1 text-lg font-semibold">Filtro de aduana</h2>
+          <Title icon="filtro" className="mb-1">Filtro de aduana</Title>
           <div className="mb-6 mt-3 grid gap-4 sm:grid-cols-3">
             <Input path="customsFilter.minUnits" label="Unidades mínimas" type="number" />
             <Input path="customsFilter.minUnitValue" label="Valor unitario mín." type="number" />
             <Input path="customsFilter.maxUnitValue" label="Valor unitario máx." type="number" />
           </div>
-          <h2 className="mb-1 text-lg font-semibold">Referencia del embudo</h2>
+          <Title icon="embudo" className="mb-1">Referencia del embudo</Title>
           <p className="mb-3 text-sm text-greige-ink">Supuestos de planeación (0 a 1), no resultados.</p>
           <div className="grid gap-4 sm:grid-cols-3">
             <Input path="funnelReference.contactVerified" label="Contacto verificado" type="number" />

@@ -6,7 +6,7 @@ import {
   generateFirstLines, previewSequence, saveFirstLine, saveSequence,
 } from './api.js';
 import { askConfirm } from './lib/confirm.jsx';
-import { Button, Card, PageHeader } from './components/ui.jsx';
+import { Button, Card, PageHeader, Title } from './components/ui.jsx';
 
 const BOX = 'rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/70';
 const LANGS = [['es', 'Español'], ['en', 'Inglés'], ['pt', 'Portugués']];
@@ -58,7 +58,7 @@ function Plantillas() {
 
   return (
     <Card className="mb-6">
-      <h2 className="mb-4 text-lg font-semibold">Plantillas y secuencias</h2>
+      <Title icon="secuencias" className="mb-4">Plantillas y secuencias</Title>
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <select value={sel ?? ''} onChange={(e) => { const s = list.find((x) => x.id === Number(e.target.value)); if (s) open(s); }} className={BOX}>
           <option value="">Elige una secuencia…</option>
@@ -92,7 +92,7 @@ function Plantillas() {
             <Button variant="ghost" onClick={remove}>Eliminar secuencia</Button>
           </div>
 
-          <h3 className="mb-2 font-semibold">Vista previa con un contacto real</h3>
+          <Title icon="buscar" size="sm" className="mb-2">Vista previa con un contacto real</Title>
           <div className="flex flex-wrap items-end gap-3">
             <input placeholder="Buscar contacto…" value={q} onChange={(e) => setQ(e.target.value)} className={`${BOX} w-52`} />
             <select value={contactId} onChange={(e) => setContactId(e.target.value)} className={BOX}>

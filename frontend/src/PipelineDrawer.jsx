@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { createActivity, createQuote, deleteActivity, deleteQuote, doneActivity, fetchActivities, fetchAssignees, fetchCompanyDetail, fetchQuotes, fetchTimeline, patchCompany, updateQuote } from './api.js';
-import { Badge, Button, Card, Skeleton } from './components/ui.jsx';
+import { Badge, Button, Card, Skeleton, Title } from './components/ui.jsx';
 import Sheet from './components/Sheet.jsx';
 import { askConfirm } from './lib/confirm.jsx';
 
@@ -70,7 +70,7 @@ function Resumen({ d, id, run }) {
   return (
     <div className="space-y-6">
       <section>
-        <h3 className="mb-2 text-sm font-bold">Valor estimado de la oportunidad</h3>
+        <Title icon="dinero" size="sm" className="mb-2">Valor estimado de la oportunidad</Title>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(patchCompany(id, { estimatedValue: Number(value) || 0 }), 'Valor guardado'); }}>
           <input className={`${BOX} w-44`} type="number" min="0" step="100" placeholder="USD" value={value} onChange={(e) => setValue(e.target.value)} />
           <Button variant="ghost">Guardar</Button>
@@ -80,20 +80,20 @@ function Resumen({ d, id, run }) {
         {c.discardReason && <p className="mt-2 text-sm text-danger">Perdida: {c.discardReason}</p>}
       </section>
       <section>
-        <h3 className="mb-2 text-sm font-bold">Etiquetas</h3>
+        <Title icon="etiqueta" size="sm" className="mb-2">Etiquetas</Title>
         <div className="flex flex-wrap items-center gap-2">
           {c.tags.map((t) => <span key={t} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent">{t}<button aria-label={`Quitar ${t}`} onClick={() => run(patchCompany(id, { tags: c.tags.filter((x) => x !== t) }))}>×</button></span>)}
           <form onSubmit={addTag}><input className={`${BOX} !py-1 text-xs`} placeholder="Nueva etiqueta…" maxLength={30} value={tag} onChange={(e) => setTag(e.target.value)} /></form>
         </div>
       </section>
       <section>
-        <h3 className="mb-2 text-sm font-bold">Contactos</h3>
+        <Title icon="contactos" size="sm" className="mb-2">Contactos</Title>
         {d.contacts.map((x) => <p key={x.id} className="py-0.5 text-sm"><span className="font-medium">{x.name || x.email}</span> <span className="text-greige">{x.title} · {x.email} {x.isPurchasing ? '· compras' : ''}</span></p>)}
         {!d.contacts.length && <p className="text-sm text-greige">Sin contactos todavía.</p>}
         {d.replies.map((r) => <p key={r.id} className="mt-1 text-sm"><Badge tone={r.status === 'nueva' ? 'danger' : 'neutral'}>{r.category}</Badge> {r.summary ?? 'Respuesta'} <span className="text-xs text-greige">{when(r.receivedAt)}</span></p>)}
       </section>
       <section className="text-sm text-greige-ink">
-        <h3 className="mb-2 text-sm font-bold text-ink">Datos de aduana</h3>
+        <Title icon="importadores" size="sm" className="mb-2">Datos de aduana</Title>
         <p>{c.totalUnits?.toLocaleString('es')} unidades importadas · valor unitario {c.unitValue ? money(c.unitValue) : '—'}</p>
         {c.domain && <p>{c.domain}</p>}
       </section>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchDashboard } from './api.js';
-import { Badge, Card, PageHeader, Ring, Skeleton } from './components/ui.jsx';
+import { Badge, Card, PageHeader, Ring, Skeleton, Title } from './components/ui.jsx';
 import { Icon } from './components/icons.jsx';
 import { ROLE_LABELS } from './lib/nav.js';
 import { useCountUp } from './lib/anim.js';
@@ -10,11 +10,11 @@ const STAGES = [['nuevo', 'Nuevos'], ['calificado', 'Calificados'], ['contactado
 function Stat({ icon, label, value, hint }) {
   const n = useCountUp(value);
   return (
-    <Card className="lift flex items-start gap-4 !p-5">
-      <div className="rounded-xl bg-accent-soft p-3 text-accent"><Icon name={icon} size={22} /></div>
+    <Card className="flex items-start gap-3.5 !p-5">
+      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Icon name={icon} size={18} /></div>
       <div>
-        <div className="text-sm text-greige-ink">{label}</div>
-        <div className="text-3xl font-extrabold tracking-tight">{n}</div>
+        <div className="text-[13px] text-greige-ink">{label}</div>
+        <div className="text-2xl font-semibold tracking-tight">{n}</div>
         {hint && <div className="mt-0.5 text-xs text-greige">{hint}</div>}
       </div>
     </Card>
@@ -58,7 +58,7 @@ export default function Inicio({ me, go }) {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <h2 className="mb-5 text-lg font-bold">Embudo de importadores</h2>
+          <Title icon="embudo" className="mb-5">Embudo de importadores</Title>
           <div className="flex flex-col gap-3">
             {STAGES.map(([k, label], i) => {
               const n = d.companies.byStage[k] ?? 0;
@@ -77,7 +77,7 @@ export default function Inicio({ me, go }) {
         </Card>
 
         <Card>
-          <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">Primeros pasos</h2><Ring value={steps.filter((s) => s[1]).length / steps.length} label={`${steps.filter((s) => s[1]).length}/${steps.length}`} /></div>
+          <div className="mb-4 flex items-center justify-between"><Title icon="ok">Primeros pasos</Title><Ring value={steps.filter((s) => s[1]).length / steps.length} label={`${steps.filter((s) => s[1]).length}/${steps.length}`} /></div>
           <ul className="flex flex-col gap-2.5">
             {steps.map(([text, done, tab]) => (
               <li key={text}>
@@ -94,7 +94,7 @@ export default function Inicio({ me, go }) {
 
       {d.top.length > 0 && (
         <Card className="mt-6 !p-0">
-          <h2 className="p-6 pb-3 text-lg font-bold">Mejores importadores por puntaje</h2>
+          <Title icon="estrella" className="p-6 pb-3">Mejores importadores por puntaje</Title>
           <table className="dt">
             <thead><tr><th>Empresa</th><th>País</th><th>Etapa</th><th className="text-right">Puntaje</th></tr></thead>
             <tbody>

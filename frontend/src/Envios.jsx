@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { actEnrollment, enrollContacts, fetchContacts, fetchEnrollments, fetchSentEmails, fetchSequences, fetchStatus } from './api.js';
-import { Badge, Button, Card, PageHeader } from './components/ui.jsx';
+import { Badge, Button, Card, PageHeader, Title } from './components/ui.jsx';
 
 const BOX = 'rounded-xl border border-line bg-paper/70 px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 const TONE = { activa: 'accent', pausada: 'neutral', completada: 'ok', detenida: 'neutral', bloqueada: 'warn', enviado: 'ok', fallido: 'danger' };
@@ -51,7 +51,7 @@ export default function Envios() {
       )}
 
       <Card className="mb-6">
-        <h2 className="mb-4 text-lg font-bold">Inscribir contactos</h2>
+        <Title icon="contactos" className="mb-4">Inscribir contactos</Title>
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <select value={seq} onChange={(e) => setSeq(e.target.value)} className={BOX}><option value="">Secuencia…</option>{seqs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
           <input placeholder="Buscar contactos de compras…" value={q} onChange={(e) => setQ(e.target.value)} className={`${BOX} w-64`} />
@@ -70,7 +70,7 @@ export default function Envios() {
 
       <Card className="mb-6 !p-0 overflow-x-auto">
         <div className="flex items-center justify-between p-6 pb-3">
-          <h2 className="text-lg font-bold">Inscripciones</h2>
+          <Title icon="lista">Inscripciones</Title>
           <select value={filter} onChange={(e) => setFilter(e.target.value)} className={BOX}><option value="">Todas</option>{['activa', 'pausada', 'bloqueada', 'completada', 'detenida'].map((s) => <option key={s} value={s}>{s}</option>)}</select>
         </div>
         <table className="dt">
@@ -94,7 +94,7 @@ export default function Envios() {
       </Card>
 
       <Card className="!p-0 overflow-x-auto">
-        <h2 className="p-6 pb-3 text-lg font-bold">Últimos correos</h2>
+        <Title icon="secuencias" className="p-6 pb-3">Últimos correos</Title>
         <table className="dt">
           <thead><tr><th>Fecha</th><th>Contacto</th><th>Asunto</th><th>Paso</th><th>Buzón</th><th>Resultado</th></tr></thead>
           <tbody>
