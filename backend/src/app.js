@@ -14,6 +14,7 @@ import repliesRouter from './routes/replies.js';
 import quotesRouter from './routes/quotes.js';
 import activitiesRouter from './routes/activities.js';
 import pipelineRouter from './routes/pipeline.js';
+import metricsRouter from './routes/metrics.js';
 import dashboardRouter from './routes/dashboard.js';
 import sequencesRouter from './routes/sequences.js';
 import firstLinesRouter from './routes/firstLines.js';
@@ -41,6 +42,7 @@ export function createApp() {
   app.use('/api/enrollments', requireAuth, requireRole('admin', 'comercial'), enrollmentsRouter);
   app.use('/api/quotes', requireAuth, requireRole('admin', 'comercial'), quotesRouter);
   app.use('/api/activities', requireAuth, requireRole('admin', 'comercial'), activitiesRouter);
+  app.use('/api/metrics', requireAuth, requireRole('admin', 'comercial'), metricsRouter);
   app.use('/api/pipeline', requireAuth, requireRole('admin', 'comercial'), pipelineRouter);
   app.use('/api/replies', requireAuth, requireRole('admin', 'comercial'), repliesRouter);
   app.use('/api/dashboard', requireAuth, dashboardRouter);

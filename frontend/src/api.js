@@ -84,3 +84,5 @@ export const fetchActivities = (q = '') => request(`/activities${q}`);
 export const createActivity = (b) => request('/activities', { method: 'POST', body: b });
 export const doneActivity = (id, done) => request(`/activities/${id}`, { method: 'PATCH', body: { done } });
 export const deleteActivity = (id) => request(`/activities/${id}`, { method: 'DELETE' });
+
+export const fetchMetrics = (days) => request(`/metrics?days=${days}`);

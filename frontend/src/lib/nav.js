@@ -8,6 +8,7 @@ export const TABS = [
   { key: 'secuencias', label: 'Secuencias', roles: ['admin', 'comercial'] },
   { key: 'envios', label: 'Envíos', roles: ['admin', 'comercial'] },
   { key: 'respuestas', label: 'Respuestas', roles: ['admin', 'comercial'] },
+  { key: 'metricas', label: 'Métricas', roles: ['admin', 'comercial'] },
   { key: 'buzones', label: 'Buzones', roles: ['admin'] },
   { key: 'configuracion', label: 'Configuración', roles: ['admin'] },
   { key: 'usuarios', label: 'Usuarios', roles: ['admin'] },

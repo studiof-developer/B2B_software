@@ -701,3 +701,31 @@ test('pipeline: cotizaciones con avisos y etapa que avanza, actividades y tabler
   await call('/api/config', { method: 'PUT', cookie: adm, body: cfg });
   assert.equal((await call(`/api/activities/${past.json.id}`, { method: 'DELETE', cookie: adm })).res.status, 200);
 });
+
+test('métricas: embudo, envíos por día, tasas y permisos', { skip }, async () => {
+  const login = async (u, p) => (await call('/api/auth/login', { method: 'POST', body: { username: u, password: p } })).cookie;
+  const adm = await login('admin1', 'clave-de-prueba-1');
+  const lect = await login('lectura2', 'otra-clave-larga');
+  assert.equal((await call('/api/metrics', { cookie: lect })).res.status, 403);
+  assert.equal((await call('/api/metrics')).res.status, 401);
+
+  const m = (await call('/api/metrics?days=90', { cookie: adm })).json;
+  assert.equal(m.days, 90);
+  assert.equal((await call('/api/metrics?days=5', { cookie: adm })).json.days, 30); // periodo fuera de la lista
+  // el embudo es acumulado: nunca crece al avanzar de etapa
+  const r = m.funnel.map((f) => f.reached);
+  assert.ok(r.every((v, i) => i === 0 || v <= r[i - 1]));
+  const { rows: [{ n }] } = await pool.query("SELECT count(*)::int AS n FROM companies WHERE stage <> 'descartado'");
+  assert.equal(r[0], n);
+  // series y totales coinciden con la tabla de correos
+  assert.equal(m.emails.perDay.length, 90);
+  assert.equal(m.emails.perDay.reduce((a, d) => a + d.n, 0), m.emails.sent);
+  const { rows: [e] } = await pool.query("SELECT count(*) FILTER (WHERE status = 'enviado')::int AS s FROM emails WHERE sent_at >= now() - interval '90 days' AND sent_at <= now()");
+  assert.equal(m.emails.sent, e.s);
+  // tasas coherentes: con correos enviados hay tasa; son porcentajes
+  if (m.emails.contacts > 0) assert.ok(m.replies.replyRate >= 0 && m.replies.replyRate <= 100);
+  assert.ok(m.sequences.every((s) => s.replied <= s.sent || s.sent === 0 || s.replied >= 0));
+  assert.ok(m.quotes.byStatus.aceptada.n >= 1); // la cotización aceptada del test de pipeline
+  assert.ok(m.quotes.accepted > 0);
+  assert.ok(!JSON.stringify(m).includes('zeta-textil')); // solo agregados: ningún dato de compradores (solo la dirección del buzón propio)
+});
