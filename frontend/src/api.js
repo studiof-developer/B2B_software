@@ -37,3 +37,9 @@ export const fetchImports = () => request('/imports');
 export const undoImport = (id) => request(`/imports/${id}`, { method: 'DELETE' });
 export const fetchCompanies = (params) => request(`/companies?${new URLSearchParams(params)}`);
 export const setCompanyStage = (id, stage, discardReason) => request(`/companies/${id}`, { method: 'PATCH', body: { stage, discardReason } });
+
+export const checkContacts = (file, allowPersonal = []) => upload('/contacts/check', { allowPersonal: JSON.stringify(allowPersonal) }, file);
+export const importContacts = (file, { legalBasis, source, allowPersonal = [] }) => upload('/contacts/import', { legalBasis, source, allowPersonal: JSON.stringify(allowPersonal) }, file);
+export const fetchContacts = (params) => request(`/contacts?${new URLSearchParams(params)}`);
+export const deleteContact = (id, block = true) => request(`/contacts/${id}${block ? '' : '?block=0'}`, { method: 'DELETE' });
+export const fetchContactExport = (id) => request(`/contacts/${id}/export`);

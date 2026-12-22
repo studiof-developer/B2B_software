@@ -5,6 +5,7 @@ import Login from './Login.jsx';
 import Users from './Users.jsx';
 import Configuracion from './Configuracion.jsx';
 import Importadores from './Importadores.jsx';
+import Contactos from './Contactos.jsx';
 import { Card, PageHeader } from './components/ui.jsx';
 import { ROLE_LABELS, canOpen, visibleTabs } from './lib/nav.js';
 
@@ -45,7 +46,7 @@ export default function App() {
         </div>
       </aside>
       <main className="flex-1 overflow-y-auto p-8">
-        {current === 'usuarios' ? <Users me={me} /> : current === 'configuracion' ? <Configuracion /> : current === 'importadores' ? <Importadores me={me} /> : <Inicio me={me} />}
+        {current === 'usuarios' ? <Users me={me} /> : current === 'configuracion' ? <Configuracion /> : current === 'importadores' ? <Importadores me={me} /> : current === 'contactos' ? <Contactos /> : <Inicio me={me} />}
       </main>
       <Toaster />
     </div>

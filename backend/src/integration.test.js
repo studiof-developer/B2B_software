@@ -221,3 +221,75 @@ test('importadores: vista previa, importación, duplicados, filtros, descarte y 
   assert.equal((await call('/api/companies?q=acme', { cookie: adm })).json.items[0].totalUnits, 1800);
   assert.ok((await pool.query("SELECT 1 FROM audit_log WHERE action = 'importacion_aduana'")).rowCount >= 2);
 });
+
+// --- Fase 4: contactos (datos inventados, DNS simulado) ---
+test('contactos: revisión previa, importación, filtros, exportación y supresión', { skip }, async () => {
+  const { dnsClient } = await import('./emailCheck.js');
+  const gone = Object.assign(new Error('x'), { code: 'ENOTFOUND' });
+  dnsClient.resolveMx = async (d) => { if (d === 'sinmx.test') throw gone; return [{ exchange: `mx.${d}` }]; };
+  dnsClient.resolve4 = async () => { throw gone; };
+
+  const adm = (await call('/api/auth/login', { method: 'POST', body: { username: 'admin1', password: 'clave-de-prueba-1' } })).cookie;
+  const lect = (await call('/api/auth/login', { method: 'POST', body: { username: 'lectura2', password: 'otra-clave-larga' } })).cookie;
+  await pool.query("INSERT INTO companies (name, name_norm, country) VALUES ('Zeta Textil S.A.', 'zeta textil', 'MX') ON CONFLICT DO NOTHING");
+  await pool.query("INSERT INTO suppressions (email, reason) VALUES ('baja@zeta-textil.test', 'pidió la baja')");
+
+  const CSV = [
+    'First Name,Last Name,Title,Company,Email,Person Linkedin Url,Website,Country',
+    'Ana,Lopez,Buyer,Zeta Textil,ana@zeta-textil.test,https://linkedin.com/in/ejemplo,https://www.zeta-textil.test,Mexico',
+    'Luis,Perez,Director de Compras,Zeta Textil,luis@zeta-textil.test,,,México',
+    'Maria,Gomez,Buyer,Zeta Textil,maria@gmail.com,,,Mexico',
+    'Pedro,Ruiz,Sourcing Manager,Zeta Textil,pedro@hotmail.com,,,Mexico',
+    'Rosa,Diaz,Recursos Humanos,Zeta Textil,rosa@zeta-textil.test,,,Mexico',
+    'Ana,Repetida,Buyer,Zeta Textil,ANA@zeta-textil.test,,,Mexico',
+    'Baja,Persona,Buyer,Zeta Textil,baja@zeta-textil.test,,,Mexico',
+    'Sin,Mx,Buyer,Otra,roto@sinmx.test,,,Mexico',
+    'Juan,Typo,Buyer,Otra,juan@gmial.com,,,Mexico',
+  ].join('\n');
+  const fields = (extra = {}) => ({ legalBasis: 'interes_legitimo', source: 'apollo', ...extra });
+
+  assert.equal((await send('/api/contacts/check', lect, {}, { file: CSV })).res.status, 403);
+  assert.equal((await send('/api/contacts/check', adm, {}, { file: 'a,b\n1,2' })).res.status, 400); // sin columna de correo
+
+  const chk = await send('/api/contacts/check', adm, {}, { file: CSV });
+  assert.equal(chk.res.status, 200);
+  assert.deepEqual([chk.json.summary.total, chk.json.summary.accepted, chk.json.summary.excluded], [9, 3, 6]);
+  assert.equal(chk.json.summary.byReason['Correo personal'], 2);
+  assert.equal(chk.json.rows[0].status, 'exclude'); // los excluidos van primero
+  assert.equal(chk.json.rows.find((r) => r.email === 'maria@gmail.com').personalOnly, true);
+  assert.equal((await call('/api/contacts', { cookie: adm })).json.total, 0); // revisar no guarda nada
+
+  assert.equal((await send('/api/contacts/import', adm, { source: 'apollo' }, { file: CSV })).res.status, 400); // falta base legal
+  const imp = await send('/api/contacts/import', adm, fields({ allowPersonal: JSON.stringify(['pedro@hotmail.com']) }), { file: CSV });
+  assert.equal(imp.res.status, 201);
+  assert.equal(imp.json.imported, 4);
+  assert.equal((await send('/api/contacts/import', adm, fields({ allowPersonal: JSON.stringify(['pedro@hotmail.com']) }), { file: CSV })).res.status, 409);
+
+  const all = (await call('/api/contacts', { cookie: adm })).json;
+  assert.equal(all.total, 4);
+  const ana = all.items.find((c) => c.email === 'ana@zeta-textil.test');
+  assert.deepEqual([ana.companyName, ana.isPurchasing, ana.language, ana.legalBasis, ana.source, ana.emailStatus], ['Zeta Textil S.A.', true, 'es', 'interes_legitimo', 'apollo', 'revisado']);
+  const rosa = (await call('/api/contacts?purchasing=0', { cookie: adm })).json;
+  assert.deepEqual(rosa.items.map((c) => c.email), ['rosa@zeta-textil.test']);
+  assert.equal((await call('/api/contacts?q=PEDRO', { cookie: adm })).json.total, 1);
+  assert.equal((await call('/api/contacts?noCompany=1', { cookie: adm })).json.total, 0);
+
+  assert.equal((await call(`/api/contacts/${ana.id}`, { method: 'PATCH', cookie: adm, body: { language: 'xx' } })).res.status, 400);
+  assert.equal((await call(`/api/contacts/${ana.id}`, { method: 'PATCH', cookie: adm, body: { language: 'pt', title: 'Head of Product' } })).json.language, 'pt');
+
+  // derecho de acceso: todo lo guardado de la persona
+  const exp = await call(`/api/contacts/${ana.id}/export`, { cookie: adm });
+  assert.match(exp.res.headers.get('content-disposition'), /attachment/);
+  assert.equal(exp.json.contact.email, 'ana@zeta-textil.test');
+  assert.equal(exp.json.importBatch.source, 'apollo');
+
+  // derecho de supresión: se borra y su correo queda bloqueado para que no vuelva a cargarse
+  const del = await call(`/api/contacts/${ana.id}`, { method: 'DELETE', cookie: adm });
+  assert.equal(del.json.blocked, true);
+  assert.equal((await call('/api/contacts', { cookie: adm })).json.total, 3);
+  assert.equal((await call(`/api/contacts/${ana.id}/export`, { cookie: adm })).res.status, 404);
+  const again = await send('/api/contacts/check', adm, {}, { file: CSV });
+  assert.ok(again.json.rows.find((r) => r.email === 'ana@zeta-textil.test' && r.reasons.some((x) => x.code === 'baja')));
+  const { rows: [log] } = await pool.query("SELECT detail FROM audit_log WHERE action = 'contacto_eliminado'");
+  assert.ok(!JSON.stringify(log.detail).includes('ana@')); // el registro no guarda el correo
+});

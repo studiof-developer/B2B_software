@@ -21,17 +21,20 @@ const ALIASES = {
   domain: ['website', 'domain', 'dominio', 'sitioweb', 'web', 'url'],
 };
 
-// Propone el mapeo columna → campo; el usuario lo confirma o corrige en pantalla.
-export function suggestMapping(headers) {
+// Primera columna cuyo nombre (sin tildes ni signos) coincide con algún alias del campo; cada columna se usa una sola vez.
+export function matchHeaders(aliases, headers) {
   const taken = new Set();
   const mapping = {};
-  for (const field of FIELDS) {
-    const header = headers.find((h) => !taken.has(h) && ALIASES[field].includes(key(h)));
+  for (const field of Object.keys(aliases)) {
+    const header = headers.find((h) => !taken.has(h) && aliases[field].includes(key(h)));
     mapping[field] = header ?? null;
     if (header) taken.add(header);
   }
   return mapping;
 }
+
+// Propone el mapeo columna → campo; el usuario lo confirma o corrige en pantalla.
+export const suggestMapping = (headers) => matchHeaders(ALIASES, headers);
 
 // El mapeo debe nombrar columnas que existen y traer lo mínimo: empresa y unidades (y país, salvo que se dé uno por defecto).
 export function validateMapping(mapping, headers, { defaultCountry } = {}) {
@@ -113,7 +116,7 @@ export function countryCode(value, markets = []) {
   return fromMarkets?.code ?? COUNTRIES[v] ?? null;
 }
 
-const cleanDomain = (v) => {
+export const cleanDomain = (v) => {
   const d = String(v ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0];
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : null;
 };

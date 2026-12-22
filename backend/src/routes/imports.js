@@ -1,37 +1,23 @@
 import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'crypto';
-import { parse } from 'csv-parse/sync';
 import { pool } from '../db.js';
 import { requireRole } from '../auth.js';
 import { audit } from '../audit.js';
 import { getConfig } from '../settings.js';
 import { saveImport, undoImport } from '../companiesStore.js';
-import { SOURCES, decodeCsv, detectDelimiter, normalizeRows, suggestMapping, summarizeWarnings, validateMapping } from '../customs.js';
+import { readCsv } from '../csvFile.js';
+import { SOURCES, normalizeRows, suggestMapping, summarizeWarnings, validateMapping } from '../customs.js';
 import { bad } from '../userRules.js';
 
 // Se monta con requireAuth. Cargar y ver lotes: admin y comercial. Deshacer un lote: solo admin.
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
-const MAX_ROWS = 100000; // shortcut: el archivo se lee entero en memoria; para más filas, procesar por trozos.
 const handle = (fn) => (req, res, next) => fn(req, res).catch((err) => {
   if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'El archivo pasa de 25 MB' });
   return err.status ? res.status(err.status).json({ error: err.message }) : next(err);
 });
 const staff = requireRole('admin', 'comercial');
-
-function readCsv(file) {
-  if (!file) throw bad('Falta el archivo');
-  if (!/\.(csv|txt)$/i.test(file.originalname)) throw bad('Por ahora solo CSV: en Excel usa Archivo → Guardar como → CSV');
-  const text = decodeCsv(file.buffer).replace(/^\uFEFF/, '');
-  let rows;
-  try {
-    rows = parse(text, { columns: true, skip_empty_lines: true, relax_column_count: true, trim: true, delimiter: detectDelimiter(text) });
-  } catch (err) { throw bad(`No pude leer el CSV: ${err.message}`); }
-  if (!rows.length) throw bad('El archivo no tiene filas');
-  if (rows.length > MAX_ROWS) throw bad(`El archivo tiene más de ${MAX_ROWS} filas: divídelo`);
-  return { rows, headers: Object.keys(rows[0]) };
-}
 
 const sourceOf = (v) => { if (!SOURCES.includes(v)) throw bad(`La fuente debe ser una de: ${SOURCES.join(', ')}`); return v; };
 
