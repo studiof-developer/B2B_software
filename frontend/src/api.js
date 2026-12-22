@@ -55,3 +55,5 @@ export const fetchFirstLines = () => request('/first-lines');
 export const generateFirstLines = (contactIds) => request('/first-lines/generate', { method: 'POST', body: { contactIds } });
 export const saveFirstLine = (contactId, text, approve) => request(`/first-lines/${contactId}`, { method: 'PUT', body: { text, approve } });
 export const deleteFirstLine = (contactId) => request(`/first-lines/${contactId}`, { method: 'DELETE' });
+
+export const fetchDashboard = () => request('/dashboard');

@@ -1,17 +1,129 @@
 @import "tailwindcss";
 
-/* Misma línea visual del CRM de referencia (tonos zinc, tarjetas redondeadas); acento propio. */
-@theme {
-  --color-paper: #ffffff;
-  --color-page: #f5f5f7;
-  --color-ink: #18181b;
-  --color-greige: #71717a;
-  --color-greige-ink: #52525b;
-  --color-line: #e4e4e7;
-  --color-accent: #0f766e;
-  --color-accent-hover: #115e59;
-  --color-danger: #b91c1c;
-  --color-ok: #15803d;
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  option { background-color: var(--paper); color: var(--ink); }
+  button:not(:disabled) { cursor: pointer; }
 }
 
-body { background: var(--color-page); color: var(--color-ink); font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+:root {
+  color-scheme: light;
+  --background: #f5f5f7;
+  --foreground: #18181b;
+  --paper: #ffffff;
+  --paper-soft: rgba(255, 255, 255, 0.72);
+  --ink: #18181b;
+  --greige: #71717a;
+  --greige-ink: #52525b;
+  --line: #e4e4e7;
+  --line-soft: rgba(228, 228, 231, 0.6);
+  --accent: #4338ca;
+  --accent-soft: rgba(67, 56, 202, 0.1);
+  --accent-hover: #3730a3;
+  --ok: #15803d;
+  --warn: #b45309;
+  --danger: #b91c1c;
+  --ok-bg: rgba(21, 128, 61, 0.1);
+  --warn-bg: rgba(180, 83, 9, 0.1);
+  --danger-bg: rgba(185, 28, 28, 0.1);
+  --glow-a: rgba(99, 102, 241, 0.18);
+  --glow-b: rgba(14, 165, 233, 0.12);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  --paper: #18181b;
+  --paper-soft: rgba(24, 24, 27, 0.7);
+  --ink: #f4f4f5;
+  --greige: #a1a1aa;
+  --greige-ink: #d4d4d8;
+  --line: #27272a;
+  --line-soft: rgba(39, 39, 42, 0.6);
+  --accent: #6366f1;
+  --accent-soft: rgba(99, 102, 241, 0.2);
+  --accent-hover: #818cf8;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --ok-bg: rgba(34, 197, 94, 0.15);
+  --warn-bg: rgba(245, 158, 11, 0.15);
+  --danger-bg: rgba(239, 68, 68, 0.15);
+  --glow-a: rgba(99, 102, 241, 0.22);
+  --glow-b: rgba(14, 165, 233, 0.1);
+}
+
+@theme inline {
+  --color-page: var(--background);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-paper: var(--paper);
+  --color-paper-soft: var(--paper-soft);
+  --color-ink: var(--ink);
+  --color-greige: var(--greige);
+  --color-greige-ink: var(--greige-ink);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-hover: var(--accent-hover);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn-bg: var(--warn-bg);
+  --color-danger-bg: var(--danger-bg);
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums; /* las cifras alinean en columna */
+}
+/* Resplandor suave de fondo: es lo que le da profundidad al vidrio. */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(900px 500px at 10% -5%, var(--glow-a), transparent 60%), radial-gradient(700px 500px at 100% 0%, var(--glow-b), transparent 60%);
+}
+::selection { background-color: #c7d2fe; color: #1e1b4b; }
+
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background-color: var(--line); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--accent); }
+
+@layer utilities {
+  .glass { background: var(--paper-soft); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--line-soft); }
+  .glass-card {
+    background: color-mix(in srgb, var(--paper) 82%, transparent);
+    backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 8px 24px -10px rgba(67, 56, 202, 0.12);
+  }
+  .dark .glass-card { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 28px -10px rgba(99, 102, 241, 0.2); }
+}
+
+/* Tablas: cabecera fija y filas compactas, igual que el CRM. */
+.dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; text-align: left; }
+.dt thead th { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: 1px solid var(--line); padding: 10px 14px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--greige-ink); white-space: nowrap; }
+.dt tbody td { border-bottom: 1px solid var(--line-soft); padding: 9px 14px; vertical-align: middle; transition: background-color .18s ease; }
+.dt tbody tr:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+.anim-rise { animation: rise .35s cubic-bezier(.22, 1, .36, 1) backwards; }
+.anim-pop { animation: pop .28s cubic-bezier(.22, 1, .36, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { .anim-rise, .anim-pop { animation: none; } }
+
+/* Controles nativos con la marca: selector de archivo y casillas. */
+input[type='file'] { font-size: 13px; color: var(--greige-ink); }
+input[type='file']::file-selector-button { margin-right: 12px; cursor: pointer; border: 1px solid var(--line); border-radius: 12px; background: var(--accent-soft); color: var(--accent); padding: 8px 14px; font-weight: 600; transition: background-color .2s; }
+input[type='file']::file-selector-button:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+input[type='checkbox'] { accent-color: var(--accent); width: 16px; height: 16px; }

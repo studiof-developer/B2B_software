@@ -300,6 +300,10 @@ test('secuencias y primeras líneas: plantillas, vista previa bloqueada si falta
   const adm = (await call('/api/auth/login', { method: 'POST', body: { username: 'admin1', password: 'clave-de-prueba-1' } })).cookie;
   const lect = (await call('/api/auth/login', { method: 'POST', body: { username: 'lectura2', password: 'otra-clave-larga' } })).cookie;
 
+  const dash = await call('/api/dashboard', { cookie: lect }); // el tablero lo ve cualquier rol, solo con agregados
+  assert.equal(dash.res.status, 200);
+  assert.equal(typeof dash.json.companies.total, 'number');
+  assert.equal((await call('/api/dashboard')).res.status, 401);
   assert.equal((await call('/api/sequences', { cookie: lect })).res.status, 403);
   assert.equal((await call('/api/first-lines', { cookie: lect })).res.status, 403);
   assert.ok((await call('/api/sequences/variables', { cookie: adm })).json.firstLine);
