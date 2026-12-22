@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ProviderLogo from './components/ProviderLogo.jsx';
 import toast from 'react-hot-toast';
 import {
   createSequence, deleteFirstLine, deleteSequence, fetchAiStatus, fetchContacts, fetchFirstLines, fetchSequences, fetchVariables,
@@ -150,7 +151,7 @@ function PrimerasLineas() {
 
   return (
     <Card>
-      <h2 className="mb-1 text-lg font-semibold">Primera línea personalizada (IA)</h2>
+      <div className="mb-2 flex items-center gap-3"><ProviderLogo name="claude" size={36} /><h2 className="text-lg font-semibold">Primera línea personalizada (IA)</h2></div>
       <p className="mb-4 text-xs text-greige">
         Claude redacta una frase con el nombre de la empresa, país, cargo y datos de aduana (nunca el correo ni precios). Una persona la revisa y la aprueba; solo las aprobadas salen en un envío.
         {ai.aiEnabled ? ` Modelo: ${ai.model}.` : ' La IA está apagada: falta ANTHROPIC_API_KEY en el servidor.'}

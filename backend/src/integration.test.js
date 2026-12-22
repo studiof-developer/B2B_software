@@ -634,3 +634,70 @@ test('respuestas: lectura, clasificación, secuencia detenida, rebotes, bajas y 
   await pool.query("DELETE FROM app_settings WHERE key = 'b2b_enabled'");
   assert.ok(cfg);
 });
+
+test('pipeline: cotizaciones con avisos y etapa que avanza, actividades y tablero', { skip }, async () => {
+  const login = async (u, p) => (await call('/api/auth/login', { method: 'POST', body: { username: u, password: p } })).cookie;
+  const adm = await login('admin1', 'clave-de-prueba-1');
+  const lect = await login('lectura2', 'otra-clave-larga');
+  assert.equal((await call('/api/quotes', { cookie: lect })).res.status, 403);
+  assert.equal((await call('/api/pipeline', { cookie: lect })).res.status, 403);
+
+  const { rows: [co] } = await pool.query("SELECT id FROM companies WHERE name = 'Zeta Textil S.A.'");
+  await pool.query("UPDATE companies SET stage = 'contactado' WHERE id = $1", [co.id]);
+  const cfg = (await call('/api/config', { cookie: adm })).json;
+  const mk = (body) => call('/api/quotes', { method: 'POST', cookie: adm, body: { companyId: co.id, product: 'Drill 8 oz', quantity: 500, unitPrice: 22, ...body } });
+
+  // validaciones y condiciones tomadas de la configuración (pago y plazo ya están completos por el test de envíos)
+  assert.equal((await mk({ quantity: 0 })).res.status, 400);
+  assert.equal((await mk({ unitPrice: -1 })).res.status, 400);
+  assert.equal((await mk({ product: ' ' })).res.status, 400);
+  assert.equal((await mk({})).res.status, 400); // sin condiciones de pago en la configuración no se inventan
+  await call('/api/config', { method: 'PUT', cookie: adm, body: { ...cfg, paymentTerms: '30% anticipo', leadTimes: { sampleDays: 10, productionDays: 30 } } });
+  const cfgNow = (await call('/api/config', { cookie: adm })).json;
+  const q = await mk({});
+  assert.equal(q.res.status, 201);
+  assert.equal(q.json.incoterm, cfgNow.incoterm);
+  assert.equal(q.json.paymentTerms, '30% anticipo');
+  assert.equal(q.json.leadDays, 30);
+  assert.equal(q.json.total, 11000);
+  assert.deepEqual(q.json.warnings, []);
+  assert.match(q.json.number, /^COT-\d{4}$/);
+  const cheap = await mk({ quantity: 10, unitPrice: 5 });
+  assert.equal(cheap.json.warnings.length, 2);
+
+  // editar borrador sí; saltarse estados no; al enviar la empresa pasa a "cotizando"
+  assert.equal((await call(`/api/quotes/${q.json.id}`, { method: 'PATCH', cookie: adm, body: { unitPrice: 24 } })).json.total, 12000);
+  assert.equal((await call(`/api/quotes/${q.json.id}`, { method: 'PATCH', cookie: adm, body: { status: 'aceptada' } })).res.status, 400);
+  assert.equal((await call(`/api/quotes/${q.json.id}`, { method: 'PATCH', cookie: adm, body: { status: 'enviada' } })).res.status, 200);
+  assert.equal((await pool.query('SELECT stage FROM companies WHERE id = $1', [co.id])).rows[0].stage, 'cotizando');
+  assert.equal((await call(`/api/quotes/${q.json.id}`, { method: 'PATCH', cookie: adm, body: { unitPrice: 1 } })).res.status, 400); // ya enviada
+  assert.equal((await call(`/api/quotes/${q.json.id}`, { method: 'DELETE', cookie: adm })).res.status, 400);
+  assert.equal((await call(`/api/quotes/${cheap.json.id}`, { method: 'DELETE', cookie: adm })).res.status, 200);
+  assert.equal((await call(`/api/quotes/${q.json.id}`, { method: 'PATCH', cookie: adm, body: { status: 'aceptada' } })).res.status, 200);
+  assert.equal((await pool.query('SELECT stage FROM companies WHERE id = $1', [co.id])).rows[0].stage, 'pedido_prueba');
+  assert.equal((await call(`/api/quotes?companyId=${co.id}`, { cookie: adm })).json.length, 1);
+
+  // actividades: la tarea exige fecha; completar y borrar
+  const act = (body) => call('/api/activities', { method: 'POST', cookie: adm, body: { companyId: co.id, ...body } });
+  assert.equal((await act({ kind: 'tarea', text: 'Llamar' })).res.status, 400);
+  assert.equal((await act({ kind: 'raro', text: 'x' })).res.status, 400);
+  assert.equal((await act({ kind: 'nota', text: 'Prefiere muestras por DHL' })).res.status, 201);
+  const past = await act({ kind: 'tarea', text: 'Enviar muestras', dueAt: new Date(Date.now() - 86400000).toISOString() });
+  assert.equal(past.res.status, 201);
+
+  // tablero: aparece en su columna con tarea vencida y cotización abierta = 0 (ya aceptada)
+  const board = (await call('/api/pipeline', { cookie: adm })).json;
+  const card = board.find((c) => c.stage === 'pedido_prueba').cards.find((c) => c.id === co.id);
+  assert.deepEqual([card.pendingTasks, card.overdueTasks, card.openQuote], [1, 1, 0]);
+  assert.equal((await call('/api/activities?pending=1', { cookie: adm })).json.length, 1);
+  assert.equal((await call(`/api/activities/${past.json.id}`, { method: 'PATCH', cookie: adm, body: { done: true } })).res.status, 200);
+  assert.equal((await call('/api/activities?pending=1', { cookie: adm })).json.length, 0);
+
+  // ficha de empresa
+  const det = (await call(`/api/pipeline/${co.id}`, { cookie: adm })).json;
+  assert.equal(det.company.name, 'Zeta Textil S.A.');
+  assert.ok(det.contacts.length > 0);
+  assert.equal((await call('/api/pipeline/99999', { cookie: adm })).res.status, 404);
+  await call('/api/config', { method: 'PUT', cookie: adm, body: cfg });
+  assert.equal((await call(`/api/activities/${past.json.id}`, { method: 'DELETE', cookie: adm })).res.status, 200);
+});

@@ -73,3 +73,14 @@ export const fetchReplyCount = () => request('/replies/count');
 export const updateReply = (id, patch) => request(`/replies/${id}`, { method: 'PATCH', body: patch });
 export const checkReplies = () => request('/replies/check', { method: 'POST' });
 export const testMailboxImap = (id) => request(`/mailboxes/${id}/test-imap`, { method: 'POST' });
+
+export const fetchPipeline = () => request('/pipeline');
+export const fetchCompanyDetail = (id) => request(`/pipeline/${id}`);
+export const fetchQuotes = (companyId) => request(`/quotes?companyId=${companyId}`);
+export const createQuote = (b) => request('/quotes', { method: 'POST', body: b });
+export const updateQuote = (id, b) => request(`/quotes/${id}`, { method: 'PATCH', body: b });
+export const deleteQuote = (id) => request(`/quotes/${id}`, { method: 'DELETE' });
+export const fetchActivities = (q = '') => request(`/activities${q}`);
+export const createActivity = (b) => request('/activities', { method: 'POST', body: b });
+export const doneActivity = (id, done) => request(`/activities/${id}`, { method: 'PATCH', body: { done } });
+export const deleteActivity = (id) => request(`/activities/${id}`, { method: 'DELETE' });
