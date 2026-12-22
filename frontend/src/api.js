@@ -74,7 +74,7 @@ export const updateReply = (id, patch) => request(`/replies/${id}`, { method: 'P
 export const checkReplies = () => request('/replies/check', { method: 'POST' });
 export const testMailboxImap = (id) => request(`/mailboxes/${id}/test-imap`, { method: 'POST' });
 
-export const fetchPipeline = () => request('/pipeline');
+export const fetchPipeline = (qs = '') => request(`/pipeline${qs}`);
 export const fetchCompanyDetail = (id) => request(`/pipeline/${id}`);
 export const fetchQuotes = (companyId) => request(`/quotes?companyId=${companyId}`);
 export const createQuote = (b) => request('/quotes', { method: 'POST', body: b });
@@ -86,3 +86,10 @@ export const doneActivity = (id, done) => request(`/activities/${id}`, { method:
 export const deleteActivity = (id) => request(`/activities/${id}`, { method: 'DELETE' });
 
 export const fetchMetrics = (days) => request(`/metrics?days=${days}`);
+export const movePipeline = (id, body) => request(`/pipeline/${id}/move`, { method: 'POST', body });
+export const patchCompany = (id, body) => request(`/pipeline/${id}`, { method: 'PATCH', body });
+export const bulkAssign = (ids, userId) => request('/pipeline/bulk-assign', { method: 'POST', body: { ids, userId } });
+export const fetchTimeline = (id) => request(`/pipeline/${id}/timeline`);
+export const fetchAssignees = () => request('/pipeline/assignees');
+export const fetchPipelineConfig = () => request('/pipeline/config');
+export const savePipelineConfig = (b) => request('/pipeline/config', { method: 'PUT', body: b });

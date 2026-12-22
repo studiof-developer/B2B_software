@@ -687,7 +687,7 @@ test('pipeline: cotizaciones con avisos y etapa que avanza, actividades y tabler
 
   // tablero: aparece en su columna con tarea vencida y cotización abierta = 0 (ya aceptada)
   const board = (await call('/api/pipeline', { cookie: adm })).json;
-  const card = board.find((c) => c.stage === 'pedido_prueba').cards.find((c) => c.id === co.id);
+  const card = board.stages.find((c) => c.stage === 'pedido_prueba').cards.find((c) => c.id === co.id);
   assert.deepEqual([card.pendingTasks, card.overdueTasks, card.openQuote], [1, 1, 0]);
   assert.equal((await call('/api/activities?pending=1', { cookie: adm })).json.length, 1);
   assert.equal((await call(`/api/activities/${past.json.id}`, { method: 'PATCH', cookie: adm, body: { done: true } })).res.status, 200);
@@ -728,4 +728,94 @@ test('métricas: embudo, envíos por día, tasas y permisos', { skip }, async ()
   assert.ok(m.quotes.byStatus.aceptada.n >= 1); // la cotización aceptada del test de pipeline
   assert.ok(m.quotes.accepted > 0);
   assert.ok(!JSON.stringify(m).includes('zeta-textil')); // solo agregados: ningún dato de compradores (solo la dirección del buzón propio)
+});
+
+test('pipeline avanzado: filtros, valor ponderado, mover con motivo, responsable, etiquetas, línea de tiempo, CSV y ajustes', { skip }, async () => {
+  const login = async (u, p) => (await call('/api/auth/login', { method: 'POST', body: { username: u, password: p } })).cookie;
+  const adm = await login('admin1', 'clave-de-prueba-1');
+  const com = await login('comer1', 'clave-de-prueba-1');
+  const lect = await login('lectura2', 'otra-clave-larga');
+  const get = (path, cookie = adm) => call(path, { cookie });
+  const { rows: [co] } = await pool.query("SELECT id FROM companies WHERE name = 'Zeta Textil S.A.'");
+  const { rows: [other] } = await pool.query("SELECT id, name FROM companies WHERE id <> $1 AND stage = 'nuevo' ORDER BY id LIMIT 1", [co.id]);
+
+  // ajustes: solo admin escribe; sin probabilidades no hay ponderado
+  assert.equal((await get('/api/pipeline/config', lect)).res.status, 403);
+  let board = (await get('/api/pipeline')).json;
+  assert.equal(board.summary.weighted, null);
+  assert.equal((await call('/api/pipeline/config', { method: 'PUT', cookie: com, body: {} })).res.status, 403);
+  assert.equal((await call('/api/pipeline/config', { method: 'PUT', cookie: adm, body: { staleDays: 0, lostReasons: ['x1'] } })).res.status, 400);
+  const probs = { nuevo: 5, cotizando: 40, pedido_prueba: 70, cliente: 100 };
+  const saved = await call('/api/pipeline/config', { method: 'PUT', cookie: adm, body: { staleDays: 7, lostReasons: ['Precio muy alto', 'Ya tiene proveedor'], probabilities: probs } });
+  assert.equal(saved.res.status, 200);
+  assert.deepEqual((await get('/api/pipeline/config')).json.lostReasons, ['Precio muy alto', 'Ya tiene proveedor']);
+
+  // valor estimado, etiquetas y responsable
+  assert.equal((await call('/api/pipeline/' + other.id, { method: 'PATCH', cookie: adm, body: { estimatedValue: -5 } })).res.status, 400);
+  assert.equal((await call('/api/pipeline/' + other.id, { method: 'PATCH', cookie: adm, body: { estimatedValue: 10000, tags: ['Denim', ' denim ', 'Prioridad'] } })).res.status, 200);
+  const assignees = (await get('/api/pipeline/assignees')).json;
+  assert.ok(assignees.length >= 2);
+  const comerId = assignees.find((u) => u.fullName).id;
+  assert.equal((await call('/api/pipeline/' + other.id, { method: 'PATCH', cookie: adm, body: { ownerId: 999999 } })).res.status, 400);
+  assert.equal((await call('/api/pipeline/' + other.id, { method: 'PATCH', cookie: adm, body: { ownerId: comerId } })).res.status, 200);
+  assert.equal((await call('/api/pipeline/bulk-assign', { method: 'POST', cookie: adm, body: { ids: [], userId: comerId } })).res.status, 400);
+
+  // tablero: valor, ponderado, filtros por etiqueta/responsable/búsqueda
+  board = (await get('/api/pipeline')).json;
+  const nuevo = board.stages.find((s) => s.stage === 'nuevo');
+  const card = nuevo.cards.find((c) => c.id === other.id);
+  assert.deepEqual([card.value, card.ownerId, card.tags], [10000, comerId, ['denim', 'prioridad']]);
+  assert.ok(nuevo.value >= 10000);
+  assert.equal(nuevo.weighted, Math.round(nuevo.value * 5) / 100);
+  assert.equal(board.summary.weighted !== null, true);
+  const byTag = (await get('/api/pipeline?tag=prioridad')).json;
+  assert.equal(byTag.summary.count, 1);
+  assert.equal((await get('/api/pipeline?owner=unassigned')).json.stages.some((s) => s.cards.some((c) => c.id === other.id)), false);
+  assert.equal((await get('/api/pipeline?owner=' + comerId)).json.summary.count >= 1, true);
+  assert.equal((await get('/api/pipeline?q=' + encodeURIComponent(other.name.toLowerCase().slice(0, 4)))).json.summary.count >= 1, true);
+
+  // desatendidas: una empresa vieja sin actividad aparece; la que acaba de cambiar no
+  await pool.query("UPDATE companies SET stage_changed_at = now() - interval '30 days' WHERE id = $1", [other.id]);
+  const stale = (await get('/api/pipeline?stale=1')).json;
+  assert.ok(stale.stages.find((s) => s.stage === 'nuevo').cards.some((c) => c.id === other.id && c.stale));
+  assert.equal(stale.stages.find((s) => s.stage === 'pedido_prueba').cards.some((c) => c.id === co.id), false);
+
+  // mover: etapa inválida, perder exige motivo, ganar guarda valor, y el trigger fecha el cambio
+  const move = (id, body) => call('/api/pipeline/' + id + '/move', { method: 'POST', cookie: adm, body });
+  assert.equal((await move(other.id, { stage: 'inventada' })).res.status, 400);
+  assert.equal((await move(other.id, { stage: 'descartado' })).res.status, 400);
+  assert.equal((await move(co.id, { stage: 'cliente', wonValue: -1 })).res.status, 400);
+  assert.equal((await move(co.id, { stage: 'cliente', wonValue: 25000 })).res.status, 200);
+  const { rows: [won] } = await pool.query('SELECT stage, won_value::float8 AS w, closed_at, stage_changed_at FROM companies WHERE id = $1', [co.id]);
+  assert.deepEqual([won.stage, won.w], ['cliente', 25000]);
+  assert.ok(won.closed_at && Date.now() - new Date(won.stage_changed_at).getTime() < 60000);
+  assert.equal((await get('/api/pipeline')).json.summary.won >= 25000, true);
+  assert.equal((await move(co.id, { stage: 'cotizando' })).res.status, 200); // reabrir limpia el valor ganado
+  assert.equal((await pool.query('SELECT won_value, closed_at FROM companies WHERE id = $1', [co.id])).rows[0].won_value, null);
+  assert.equal((await move(other.id, { stage: 'descartado', lostReason: 'Precio muy alto' })).res.status, 200);
+  assert.equal((await pool.query('SELECT discard_reason FROM companies WHERE id = $1', [other.id])).rows[0].discard_reason, 'Precio muy alto');
+  assert.equal((await get('/api/pipeline')).json.stages.some((s) => s.cards.some((c) => c.id === other.id)), false);
+  assert.equal((await move(other.id, { stage: 'descartado', lostReason: 'otra vez' })).json.unchanged, true);
+
+  // llamada con resultado y línea de tiempo (etapa, llamada, cotización)
+  const call1 = await call('/api/activities', { method: 'POST', cookie: adm, body: { companyId: co.id, kind: 'llamada', text: 'Habló con compras', outcome: 'contesto' } });
+  assert.equal(call1.res.status, 201);
+  assert.equal((await call('/api/activities', { method: 'POST', cookie: adm, body: { companyId: co.id, kind: 'nota', text: 'x', outcome: 'contesto' } })).res.status, 400);
+  const tl = (await get('/api/pipeline/' + co.id + '/timeline')).json;
+  const types = new Set(tl.map((t) => t.type));
+  for (const t of ['etapa', 'llamada', 'cotizacion', 'correo']) assert.ok(types.has(t), 'falta ' + t);
+  assert.ok(tl.some((t) => t.type === 'etapa' && /cliente/.test(t.text)));
+  assert.ok(tl.every((t, i) => i === 0 || new Date(tl[i - 1].at) >= new Date(t.at)));
+  assert.equal((await get('/api/pipeline/' + co.id + '/timeline', lect)).res.status, 403);
+
+  // CSV: encabezado, filtros y neutralización de fórmulas
+  await pool.query("UPDATE companies SET name = '=1+1 Prueba' WHERE id = $1", [co.id]);
+  const csv = await fetch(base + '/api/pipeline/export.csv', { headers: { cookie: adm } });
+  assert.equal(csv.status, 200);
+  const text = await csv.text();
+  assert.match(text, /^Empresa,País,Etapa/); // fetch quita el BOM al decodificar; el navegador lo conserva para Excel
+  assert.ok(text.includes("'=1+1 Prueba"));
+  assert.ok(!/(^|,)=1\+1/m.test(text));
+  await pool.query("UPDATE companies SET name = 'Zeta Textil S.A.' WHERE id = $1", [co.id]);
+  assert.equal((await fetch(base + '/api/pipeline/export.csv')).status, 401);
 });

@@ -1,5 +1,6 @@
 import { pool } from './db.js';
 import { withDefaults, missingFields } from './config.js';
+import { withPipelineDefaults } from './pipeline.js';
 
 // Lectura/escritura de app_settings. Un valor guardado se mezcla con los defaults, así una clave nueva en una fase futura no rompe lo ya guardado.
 export async function getConfig(db = pool) {
@@ -25,4 +26,10 @@ export async function getStatus(db = pool) {
   const [enabled, config] = await Promise.all([isEnabled(db), getConfig(db)]);
   const missing = missingFields(config);
   return { enabled, ready: missing.length === 0, sending: enabled && missing.length === 0, missing };
+}
+
+// Ajustes del pipeline (días sin actividad, motivos de pérdida, probabilidades por etapa).
+export async function getPipelineConfig(db = pool) {
+  const { rows: [row] } = await db.query("SELECT value FROM app_settings WHERE key = 'pipeline_config'");
+  return withPipelineDefaults(row?.value);
 }

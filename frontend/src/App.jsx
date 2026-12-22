@@ -92,7 +92,7 @@ export default function App() {
 
       <main className="px-4 py-6 md:ml-64 md:px-10 md:py-10">
         <div className="mx-auto max-w-7xl" key={current}>
-          {current === 'usuarios' ? <Users me={me} /> : current === 'configuracion' ? <Configuracion /> : current === 'importadores' ? <Importadores me={me} /> : current === 'contactos' ? <Contactos /> : current === 'secuencias' ? <Secuencias /> : current === 'metricas' ? <Metricas /> : current === 'pipeline' ? <Pipeline /> : current === 'envios' ? <Envios /> : current === 'buzones' ? <Buzones /> : current === 'respuestas' ? <Respuestas onChange={refreshNew} /> : <Inicio me={me} go={go} />}
+          {current === 'usuarios' ? <Users me={me} /> : current === 'configuracion' ? <Configuracion /> : current === 'importadores' ? <Importadores me={me} /> : current === 'contactos' ? <Contactos /> : current === 'secuencias' ? <Secuencias /> : current === 'metricas' ? <Metricas /> : current === 'pipeline' ? <Pipeline me={me} /> : current === 'envios' ? <Envios /> : current === 'buzones' ? <Buzones /> : current === 'respuestas' ? <Respuestas onChange={refreshNew} /> : <Inicio me={me} go={go} />}
         </div>
       </main>
       <Toaster position="top-center" toastOptions={toastOptions} />

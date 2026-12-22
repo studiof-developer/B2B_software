@@ -7,7 +7,8 @@ const router = Router();
 const handle = (fn) => (req, res, next) => fn(req, res).catch((err) => (err.status ? res.status(err.status).json({ error: err.message }) : next(err)));
 const idOf = (v) => { const id = Number(v); if (!Number.isInteger(id) || id < 1) throw bad('Identificador inválido'); return id; };
 const KINDS = ['nota', 'llamada', 'reunion', 'tarea'];
-const COLS = `a.id, a.company_id AS "companyId", a.contact_id AS "contactId", a.kind, a.text, a.due_at AS "dueAt", a.done_at AS "doneAt", a.created_at AS "createdAt", u.full_name AS "author"`;
+const OUTCOMES = ['contesto', 'no_contesto', 'buzon', 'numero_equivocado'];
+const COLS = `a.id, a.company_id AS "companyId", a.contact_id AS "contactId", a.kind, a.text, a.outcome, a.due_at AS "dueAt", a.done_at AS "doneAt", a.created_at AS "createdAt", u.full_name AS "author"`;
 
 router.get('/', handle(async (req, res) => {
   const where = []; const params = [];
@@ -28,11 +29,12 @@ router.post('/', handle(async (req, res) => {
   let dueAt = null;
   if (b.dueAt) { dueAt = new Date(b.dueAt); if (Number.isNaN(dueAt.getTime())) throw bad('Fecha no válida'); }
   if (b.kind === 'tarea' && !dueAt) throw bad('Una tarea necesita fecha');
+  if (b.outcome !== undefined && b.outcome !== null && (b.kind !== 'llamada' || !OUTCOMES.includes(b.outcome))) throw bad('Resultado de llamada no válido');
   const contactId = b.contactId ? idOf(b.contactId) : null;
   const { rowCount } = await pool.query('SELECT 1 FROM companies WHERE id = $1', [companyId]);
   if (!rowCount) throw bad('No existe esa empresa');
   if (contactId && !(await pool.query('SELECT 1 FROM contacts WHERE id = $1 AND company_id = $2', [contactId, companyId])).rowCount) throw bad('Ese contacto no es de esta empresa');
-  const { rows: [r] } = await pool.query('INSERT INTO activities (company_id, contact_id, kind, text, due_at, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id', [companyId, contactId, b.kind, text, dueAt, req.user.id]);
+  const { rows: [r] } = await pool.query('INSERT INTO activities (company_id, contact_id, kind, text, due_at, created_by, outcome) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id', [companyId, contactId, b.kind, text, dueAt, req.user.id, b.outcome ?? null]);
   const { rows: [row] } = await pool.query(`SELECT ${COLS} FROM activities a LEFT JOIN users u ON u.id = a.created_by WHERE a.id = $1`, [r.id]);
   res.status(201).json(row);
 }));
