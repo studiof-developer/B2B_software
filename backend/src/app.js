@@ -20,6 +20,8 @@ import sequencesRouter from './routes/sequences.js';
 import firstLinesRouter from './routes/firstLines.js';
 import { requireAuth, requireRole } from './auth.js';
 import { securityHeaders } from './security.js';
+import { createLimiter } from './rateLimit.js';
+import { pool } from './db.js';
 
 // Se separa de index.js para que las pruebas levanten la app sin migrar ni arrancar trabajadores.
 export function createApp() {
@@ -31,7 +33,28 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  app.get('/api/health', (req, res) => res.json({ ok: true }));
+  // Salud para Docker y el balanceador: comprueba la base, no devuelve detalles.
+  app.get('/api/health', async (req, res) => {
+    try { await pool.query('SELECT 1'); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); }
+  });
+
+  // Registro de accesos: método, ruta SIN parámetros (pueden llevar buscadores o tokens), estado y duración. Nunca cuerpos ni cookies.
+  app.use((req, res, next) => {
+    if (req.path === '/api/health') return next();
+    const t = Date.now(); const path = req.originalUrl.split('?')[0]; // se fija ahora: los routers cambian req.path al montar
+    res.on('finish', () => console.log(JSON.stringify({ t: new Date().toISOString(), m: req.method, p: path.replace(/\/unsubscribe\/[^/]+/, '/unsubscribe/:token'), s: res.statusCode, ms: Date.now() - t })));
+    next();
+  });
+
+  // Límite general por IP (la autenticación y las bajas tienen el suyo, más estricto).
+  // shortcut: en memoria de un solo proceso, pasar a Postgres/Redis si hay varias instancias.
+  const general = createLimiter({ max: Number(process.env.API_RATE_LIMIT) || 600, windowMs: 60_000 });
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/health') return next();
+    if (general.blocked(req.ip)) return res.status(429).json({ error: 'Demasiadas solicitudes. Espera un momento.' });
+    general.fail(req.ip);
+    next();
+  });
   app.use('/api/auth', authRouter);
   app.use('/api/unsubscribe', unsubscribeRouter); // público a propósito: el enlace del correo no tiene sesión
   app.use('/api/users', requireAuth, requireRole('admin'), usersRouter);

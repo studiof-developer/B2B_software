@@ -8,6 +8,6 @@ export function securityHeaders(req, res, next) {
     'Cross-Origin-Resource-Policy': 'same-site',
     'Cache-Control': 'no-store',
   });
-  if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=15552000');
+  if (process.env.NODE_ENV === "production") res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   next();
 }

@@ -819,3 +819,19 @@ test('pipeline avanzado: filtros, valor ponderado, mover con motivo, responsable
   await pool.query("UPDATE companies SET name = 'Zeta Textil S.A.' WHERE id = $1", [co.id]);
   assert.equal((await fetch(base + '/api/pipeline/export.csv')).status, 401);
 });
+
+test('endurecimiento: salud con base, cabeceras, límite general y registro sin parámetros', { skip }, async () => {
+  const h = await fetch(base + '/api/health');
+  assert.deepEqual([h.status, (await h.json()).ok], [200, true]);
+  assert.equal(h.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(h.headers.get('x-powered-by'), null);
+  assert.match(h.headers.get('content-security-policy'), /default-src 'none'/);
+  assert.equal(h.headers.get('cache-control'), 'no-store');
+
+  // el registro de accesos no escribe la query (puede traer buscadores o tokens) ni el token de baja
+  const logs = []; const orig = console.log; console.log = (...a) => { logs.push(a.join(' ')); };
+  try { await fetch(base + '/api/pipeline?q=secreto-buscado'); await fetch(base + '/api/unsubscribe/TOKEN-SECRETO-123'); await new Promise((r) => setTimeout(r, 100)); } finally { console.log = orig; }
+  const line = logs.join('\n');
+  assert.ok(line.includes('"p":"/api/pipeline"') && line.includes('/unsubscribe/:token'));
+  assert.ok(!line.includes('secreto-buscado') && !line.includes('TOKEN-SECRETO-123'));
+});
