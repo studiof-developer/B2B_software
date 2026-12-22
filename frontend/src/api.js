@@ -57,3 +57,13 @@ export const saveFirstLine = (contactId, text, approve) => request(`/first-lines
 export const deleteFirstLine = (contactId) => request(`/first-lines/${contactId}`, { method: 'DELETE' });
 
 export const fetchDashboard = () => request('/dashboard');
+
+export const fetchMailboxes = () => request('/mailboxes');
+export const createMailbox = (b) => request('/mailboxes', { method: 'POST', body: b });
+export const updateMailbox = (id, patch) => request(`/mailboxes/${id}`, { method: 'PATCH', body: patch });
+export const deleteMailbox = (id) => request(`/mailboxes/${id}`, { method: 'DELETE' });
+export const testMailbox = (id) => request(`/mailboxes/${id}/test`, { method: 'POST' });
+export const enrollContacts = (sequenceId, contactIds) => request('/enrollments', { method: 'POST', body: { sequenceId, contactIds } });
+export const fetchEnrollments = (status) => request(`/enrollments${status ? `?status=${status}` : ''}`);
+export const actEnrollment = (id, action) => request(`/enrollments/${id}`, { method: 'PATCH', body: { action } });
+export const fetchSentEmails = () => request('/enrollments/emails');

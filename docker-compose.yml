@@ -31,6 +31,9 @@ services:
       FRONTEND_ORIGIN: http://localhost:${FRONTEND_PORT:-5173}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      MAIL_ENC_KEY: ${MAIL_ENC_KEY:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5173}
+      SEND_TZ: ${SEND_TZ:-America/Guatemala}
 
   frontend:
     build: ./frontend

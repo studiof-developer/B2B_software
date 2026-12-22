@@ -1,6 +1,6 @@
 # Ventas B2B de exportación
 
-App independiente: encuentra importadores, guarda sus compradores y les envía secuencias de correo. Especificación completa en `SPEC.md` (pendiente de copiar a la raíz). Estado: **Fase 5** (base, acceso, configuración, importadores desde aduana, contactos de compradores, plantillas por idioma y primera línea con Claude; la IA se enciende con `ANTHROPIC_API_KEY`).
+App independiente: encuentra importadores, guarda sus compradores y les envía secuencias de correo. Especificación completa en `SPEC.md` (pendiente de copiar a la raíz). Estado: **Fase 6** (buzones con calentamiento, inscripción y motor de envío con baja de un clic, además de: base, acceso, configuración, importadores desde aduana, contactos de compradores, plantillas por idioma y primera línea con Claude; la IA se enciende con `ANTHROPIC_API_KEY`).
 
 ## Levantar en local
 

@@ -7,6 +7,9 @@ import configRouter from './routes/config.js';
 import importsRouter from './routes/imports.js';
 import companiesRouter from './routes/companies.js';
 import contactsRouter from './routes/contacts.js';
+import mailboxesRouter from './routes/mailboxes.js';
+import enrollmentsRouter from './routes/enrollments.js';
+import unsubscribeRouter from './routes/unsubscribe.js';
 import dashboardRouter from './routes/dashboard.js';
 import sequencesRouter from './routes/sequences.js';
 import firstLinesRouter from './routes/firstLines.js';
@@ -25,10 +28,13 @@ export function createApp() {
 
   app.get('/api/health', (req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRouter);
+  app.use('/api/unsubscribe', unsubscribeRouter); // público a propósito: el enlace del correo no tiene sesión
   app.use('/api/users', requireAuth, requireRole('admin'), usersRouter);
   app.use('/api/imports', requireAuth, importsRouter);
   app.use('/api/companies', requireAuth, requireRole('admin', 'comercial'), companiesRouter);
   app.use('/api/contacts', requireAuth, requireRole('admin', 'comercial'), contactsRouter);
+  app.use('/api/mailboxes', requireAuth, requireRole('admin'), mailboxesRouter);
+  app.use('/api/enrollments', requireAuth, requireRole('admin', 'comercial'), enrollmentsRouter);
   app.use('/api/dashboard', requireAuth, dashboardRouter);
   app.use('/api/sequences', requireAuth, requireRole('admin', 'comercial'), sequencesRouter);
   app.use('/api/first-lines', requireAuth, requireRole('admin', 'comercial'), firstLinesRouter);

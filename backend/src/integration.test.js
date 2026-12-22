@@ -388,3 +388,142 @@ test('secuencias y primeras líneas: plantillas, vista previa bloqueada si falta
   assert.equal((await call(`/api/sequences/${seqId}`, { method: 'DELETE', cookie: adm })).res.status, 200);
   aiClient.current = null;
 });
+
+test('envíos: buzones cifrados, inscripción, motor de envío con sus bloqueos, bajas por enlace', { skip }, async () => {
+  process.env.MAIL_ENC_KEY = 'c'.repeat(64);
+  const { runTick } = await import('./sender.js');
+  const { loadKey, decrypt } = await import('./mailCrypto.js');
+  const login = async (u, p) => (await call('/api/auth/login', { method: 'POST', body: { username: u, password: p } })).cookie;
+  const adm = await login('admin1', 'clave-de-prueba-1');
+  const com = await login('comer1', 'clave-de-prueba-1');
+  const lect = await login('lectura2', 'otra-clave-larga');
+  // mañana a las 15:00 UTC (09:00 en Guatemala): las inscripciones nacen "ahora" en la base, así que el reloj simulado va después
+  const T0 = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1, 15, 0, 0));
+  const mins = (n) => new Date(T0.getTime() + n * 60000);
+  const sent = []; let failWith = null;
+  const transportFor = () => ({ sendMail: async (m) => { if (failWith) throw new Error(failWith); sent.push(m); return { messageId: `<id${sent.length}@test>` }; } });
+  const tick = (now) => runTick({ now, transportFor, tz: 'America/Guatemala', base: 'http://app.test' });
+
+  // buzones: solo admin, contraseña cifrada y jamás devuelta
+  const box = { email: 'ventas@fabrica-ejemplo.test', displayName: 'Luis de Fabrica Ejemplo', smtpHost: 'smtp.fabrica-ejemplo.test', smtpPort: 465, smtpSecure: true, smtpUser: 'ventas@fabrica-ejemplo.test', password: 'secreto-de-ejemplo-123' };
+  const mkBox = (cookie, body) => call('/api/mailboxes', { method: 'POST', cookie, body });
+  assert.equal((await mkBox(com, box)).res.status, 403);
+  assert.equal((await mkBox(adm, { ...box, smtpHost: 'x y' })).res.status, 400);
+  assert.equal((await mkBox(adm, { ...box, password: '' })).res.status, 400);
+  const created = await mkBox(adm, box);
+  assert.equal(created.res.status, 201);
+  assert.equal((await mkBox(adm, box)).res.status, 400); // duplicado
+  const boxId = created.json.id;
+  const listed = await call('/api/mailboxes', { cookie: adm });
+  assert.ok(!JSON.stringify(listed.json).includes('secreto'));
+  assert.equal(listed.json[0].active, false); // nace apagado
+  assert.equal(listed.json[0].limitToday, 5); // calentamiento: arranca en 5
+  const { rows: [raw] } = await pool.query('SELECT smtp_pass_enc FROM mailboxes WHERE id = $1', [boxId]);
+  assert.ok(!raw.smtp_pass_enc.includes('secreto'));
+  assert.equal(decrypt(raw.smtp_pass_enc, loadKey()), 'secreto-de-ejemplo-123');
+  const mb = await import('./routes/mailboxes.js');
+  mb.transport.for = () => ({ verify: async () => { throw new Error('535 credenciales rechazadas'); } });
+  assert.equal((await call(`/api/mailboxes/${boxId}/test`, { method: 'POST', cookie: adm })).res.status, 502);
+  mb.transport.for = () => ({ verify: async () => true });
+  assert.equal((await call(`/api/mailboxes/${boxId}/test`, { method: 'POST', cookie: adm })).json.ok, true);
+
+  // datos: tres contactos de compras y uno que no
+  const { rows: [co] } = await pool.query("SELECT id FROM companies WHERE name = 'Zeta Textil S.A.'");
+  const mkContact = async (email, name, purchasing = true) => (await pool.query(
+    `INSERT INTO contacts (company_id, email, first_name, name, language, country, is_purchasing, source, legal_basis) VALUES ($1, $2, $3, $3, 'es', 'MX', $4, 'prueba', 'interes_legitimo') RETURNING id`, [co.id, email, name, purchasing])).rows[0].id;
+  const A = await mkContact('a@zeta-textil.test', 'Alicia'); const B = await mkContact('b@zeta-textil.test', 'Beto');
+  const C = await mkContact('c@zeta-textil.test', 'Carla'); const N = await mkContact('n@zeta-textil.test', 'Nadia', false);
+  const mkSeq = async (name, body) => {
+    const s = (await call('/api/sequences', { method: 'POST', cookie: adm, body: { name } })).json.id;
+    await call(`/api/sequences/${s}`, { method: 'PUT', cookie: adm, body: { name, steps: [
+      { step: 1, language: 'es', subject: 'Hola {{firstName}}', body },
+      { step: 2, language: 'es', subject: 'Seguimiento {{company}}', body: 'Segundo correo. {{senderName}}' }] } });
+    return s;
+  };
+  const S1 = await mkSeq('Plana', 'Pedido mínimo {{moq}} para {{company}}.');
+  const S2 = await mkSeq('Con línea', '{{firstLine}} Saludos.');
+  const enroll = (seq, ids, cookie = adm) => call('/api/enrollments', { method: 'POST', cookie, body: { sequenceId: seq, contactIds: ids } });
+
+  assert.equal((await enroll(S1, [A], lect)).res.status, 403);
+  const er = await enroll(S1, [A, N]);
+  assert.equal(er.json.enrolled, 1);
+  assert.equal(er.json.skipped[0].reason, 'No es un cargo de compras');
+  assert.equal((await enroll(S1, [A])).json.enrolled, 0); // ya inscrito
+
+  // el motor no hace nada con el envío apagado, con configuración incompleta o con el buzón apagado
+  const cfg = (await call('/api/config', { cookie: adm })).json;
+  assert.equal((await tick(T0)).skipped, 'envío apagado');
+  const full = { ...cfg, paymentTerms: '30% anticipo', capacityPerWeek: 2000, leadTimes: { sampleDays: 10, productionDays: 30 }, sender: { companyName: 'Fabrica Ejemplo', physicalAddress: 'Calle Falsa 123' }, sending: { windowStart: '08:00', windowEnd: '17:00', pacingSeconds: 60 } };
+  assert.equal((await call('/api/config', { method: 'PUT', cookie: adm, body: full })).res.status, 200);
+  assert.equal((await call('/api/enabled', { method: 'PUT', cookie: adm, body: { enabled: true } })).res.status, 200);
+  assert.deepEqual((await tick(T0)).results, []); // buzón apagado
+  assert.equal((await call(`/api/mailboxes/${boxId}`, { method: 'PATCH', cookie: adm, body: { active: true } })).res.status, 200);
+  assert.equal((await tick(new Date(T0.getTime() - 11 * 3600000))).skipped, 'fuera de la ventana horaria'); // 22:00 local del día anterior
+
+  // primer envío: un correo, con pie legal y cabecera de baja
+  let t = await tick(T0);
+  assert.equal(t.results[0].outcome, 'enviado');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, 'a@zeta-textil.test');
+  assert.equal(sent[0].subject, 'Hola Alicia');
+  assert.match(sent[0].text, /Pedido mínimo 300 para Zeta Textil S\.A\./);
+  assert.match(sent[0].text, /Calle Falsa 123/);
+  assert.match(sent[0].headers['List-Unsubscribe'], /^<http:\/\/app\.test\/api\/unsubscribe\//);
+  assert.equal(sent[0].headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
+  assert.equal((await pool.query("SELECT stage FROM companies WHERE id = $1", [co.id])).rows[0].stage, 'contactado');
+  assert.deepEqual((await tick(mins(0))).results, []); // pausa entre correos
+  assert.deepEqual((await tick(mins(5))).results, []); // el paso 2 aún no toca
+  const enr = (await call('/api/enrollments', { cookie: adm })).json.find((e) => e.contactName === 'Alicia');
+  assert.equal(enr.currentStep, 1);
+
+  // paso 2 a los 3 días; al terminar, la inscripción se completa
+  t = await tick(new Date(T0.getTime() + 3 * 86400000 + 3600000));
+  assert.equal(t.results[0].outcome, 'enviado');
+  assert.match(sent[1].subject, /Seguimiento Zeta Textil/);
+  assert.deepEqual((await tick(new Date(T0.getTime() + 20 * 86400000))).results, []); // ya no queda nada por enviarle
+  assert.equal((await call('/api/enrollments?status=completada', { cookie: adm })).json.length, 1);
+
+  // baja por enlace: GET no hace nada, POST sí
+  const tok = sent[0].headers['List-Unsubscribe'].match(/unsubscribe\/([^>]+)>/)[1];
+  const g = await fetch(`${base}/api/unsubscribe/${tok}`);
+  assert.equal(g.status, 200);
+  assert.match(await g.text(), /<form method="post">/);
+  assert.equal((await pool.query('SELECT email_status FROM contacts WHERE id = $1', [A])).rows[0].email_status, 'revisado');
+  assert.equal((await fetch(`${base}/api/unsubscribe/${tok}`, { method: 'POST' })).status, 200);
+  assert.equal((await pool.query('SELECT email_status FROM contacts WHERE id = $1', [A])).rows[0].email_status, 'baja');
+  assert.equal((await pool.query("SELECT 1 FROM suppressions WHERE email = 'a@zeta-textil.test'")).rowCount, 1);
+  assert.equal((await fetch(`${base}/api/unsubscribe/token-que-no-existe`, { method: 'POST' })).status, 404);
+  assert.equal((await enroll(S1, [A])).json.skipped[0].reason, 'Está en la lista de bajas');
+
+  // plantilla con primera línea sin aprobar: se bloquea con el motivo, no sale
+  await enroll(S2, [C]);
+  const before = sent.length;
+  t = await tick(new Date(T0.getTime() + 21 * 86400000));
+  assert.equal(t.results[0].outcome, 'bloqueada');
+  assert.equal(sent.length, before);
+  const blocked = (await call('/api/enrollments?status=bloqueada', { cookie: adm })).json[0];
+  assert.match(blocked.lastError, /Primera línea/);
+  await call(`/api/first-lines/${C}`, { method: 'PUT', cookie: adm, body: { text: 'Vi que Zeta Textil importa drill con regularidad.', approve: true } });
+  assert.equal((await call(`/api/enrollments/${blocked.id}`, { method: 'PATCH', cookie: adm, body: { action: 'reanudar' } })).res.status, 200);
+  t = await tick(new Date(T0.getTime() + 21 * 86400000 + 120000));
+  assert.equal(t.results[0].outcome, 'enviado');
+  assert.match(sent.at(-1).text, /^Vi que Zeta Textil importa drill/);
+
+  // fallos de SMTP: se registran, se reintenta más tarde y a los tres seguidos el buzón se apaga
+  await enroll(S1, [B]);
+  failWith = '421 servicio no disponible';
+  const D = 30 * 86400000;
+  for (const h of [0, 2, 4]) assert.equal((await tick(new Date(T0.getTime() + D + h * 3600000))).results[0].outcome, 'fallido');
+  const boxNow = (await call('/api/mailboxes', { cookie: adm })).json[0];
+  assert.deepEqual([boxNow.active, boxNow.failCount], [false, 3]);
+  assert.match(boxNow.lastError, /421/);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM emails WHERE status = 'fallido'")).rows[0].n, 3);
+  assert.equal((await tick(new Date(T0.getTime() + D + 8 * 3600000))).results.length, 0); // apagado: no insiste
+
+  // apagar el envío vuelve a frenar todo
+  await call('/api/mailboxes/' + boxId, { method: 'PATCH', cookie: adm, body: { active: true } });
+  failWith = null;
+  await call('/api/enabled', { method: 'PUT', cookie: adm, body: { enabled: false } });
+  assert.equal((await tick(new Date(T0.getTime() + D + 9 * 3600000))).skipped, 'envío apagado');
+  await call('/api/config', { method: 'PUT', cookie: adm, body: cfg });
+});

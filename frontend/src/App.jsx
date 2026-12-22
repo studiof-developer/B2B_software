@@ -8,6 +8,8 @@ import Importadores from './Importadores.jsx';
 import Contactos from './Contactos.jsx';
 import Secuencias from './Secuencias.jsx';
 import Inicio from './Inicio.jsx';
+import Envios from './Envios.jsx';
+import Buzones from './Buzones.jsx';
 import { Logo } from './components/Logo.jsx';
 import { Icon } from './components/icons.jsx';
 import { ROLE_LABELS, canOpen, visibleTabs } from './lib/nav.js';
@@ -79,7 +81,7 @@ export default function App() {
 
       <main className="px-4 py-6 md:ml-64 md:px-10 md:py-10">
         <div className="mx-auto max-w-7xl" key={current}>
-          {current === 'usuarios' ? <Users me={me} /> : current === 'configuracion' ? <Configuracion /> : current === 'importadores' ? <Importadores me={me} /> : current === 'contactos' ? <Contactos /> : current === 'secuencias' ? <Secuencias /> : <Inicio me={me} go={go} />}
+          {current === 'usuarios' ? <Users me={me} /> : current === 'configuracion' ? <Configuracion /> : current === 'importadores' ? <Importadores me={me} /> : current === 'contactos' ? <Contactos /> : current === 'secuencias' ? <Secuencias /> : current === 'envios' ? <Envios /> : current === 'buzones' ? <Buzones /> : <Inicio me={me} go={go} />}
         </div>
       </main>
       <Toaster position="top-center" toastOptions={toastOptions} />
